@@ -1,4 +1,5 @@
-﻿@using Microsoft.FluentUI.AspNetCore.Components.Utilities
+﻿@using System.ComponentModel.DataAnnotations
+@using Microsoft.FluentUI.AspNetCore.Components.Utilities
 @using Xunit;
 @using Microsoft.FluentUI.AspNetCore.Components.Tests.Samples;
 @inherits FluentUITestContext
@@ -37,6 +38,84 @@
 
         // Assert
         cut.Verify();
+    }
+
+    [Fact]
+    public void FluentSelect_Required_FocusOut_ShowsDefaultRequiredMessage()
+    {
+        var cut = Render(@<FluentSelect TOption="string" TValue="string" Label="Countries" Required="true" Items="@Digits" />);
+
+        cut.Find("fluent-dropdown").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("This field is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentSelect_Required_InitialValue_FocusOut_DoesNotShowDefaultRequiredMessage()
+    {
+        string? value = "One";
+        var cut = Render(@<FluentSelect TOption="string" TValue="string" Required="true" Items="@Digits" @bind-Value="@value" />);
+
+        Assert.True(cut.Find("fluent-option[value='One']").HasAttribute("selected"));
+        cut.Find("fluent-dropdown").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.DoesNotContain("This field is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentSelect_Multiple_Required_FocusOut_ShowsModelRequiredMessage()
+    {
+        var model = new SelectValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Multiple="true"
+                          Required="true"
+                          Items="@Digits"
+                          @bind-SelectedItems="@model.Items" />
+        </EditForm>);
+
+        cut.Find("fluent-dropdown").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("Items are required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentSelect_Multiple_EditFormValidation_ShowsModelMessage()
+    {
+        var model = new SelectValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <DataAnnotationsValidator />
+            <FluentSelect TOption="string"
+                          TValue="string"
+                          Multiple="true"
+                          Required="true"
+                          Items="@Digits"
+                          @bind-SelectedItems="@model.Items" />
+            <button type="submit">Submit</button>
+        </EditForm>);
+
+        cut.Find("button[type='submit']").Click();
+
+        var messages = cut.FindAll("fluent-field fluent-text[slot='message']");
+        Assert.Contains(messages, message => message.TextContent.Contains("Items are required", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FluentSelect_Required_WithSelection_FocusOut_DoesNotShowDefaultRequiredMessage()
+    {
+        var cut = Render(@<FluentSelect TOption="string"
+                                        TValue="string"
+                                        Label="Countries"
+                                        Required="true"
+                                        Items="@Digits" />);
+
+        var option = cut.Find("fluent-option[value='One']");
+        cut.Find("fluent-dropdown")
+           .TriggerEvent("ondropdownchange", new DropdownEventArgs { SelectedOptions = option.GetAttribute("id") });
+        cut.Find("fluent-dropdown").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.DoesNotContain("This field is required", cut.Markup);
     }
 
     [Fact]
@@ -195,6 +274,30 @@
         // Assert
         Assert.Equal("One", value);
         Assert.Equal(new[] { "One", "Two" }, selectedItems);
+    }
+
+    [Fact]
+    public async Task FluentSelect_ReadOnly_DoesNotChangeSelection()
+    {
+        // Arrange
+        string? value = "One";
+        IEnumerable<string?> selectedItems = ["One"];
+        var cut = Render(@<FluentSelect ReadOnly="true"
+                                       Items="@Digits"
+                                       @bind-Value="@value"
+                                       @bind-SelectedItems="@selectedItems" />);
+        var twoId = cut.FindAll("fluent-option").Single(option => option.GetAttribute("value") == "Two").GetAttribute("id");
+
+        // Act
+        await cut.FindComponent<FluentSelect<string?, string?>>().Instance.OnDropdownChangeHandlerAsync(new DropdownEventArgs
+        {
+            SelectedOptions = twoId,
+        });
+
+        // Assert
+        Assert.Equal("One", value);
+        Assert.Equal(["One"], selectedItems);
+        Assert.Equal("-1", cut.Find("fluent-dropdown").GetAttribute("tabindex"));
     }
 
     [Theory]
@@ -654,9 +757,29 @@
         Assert.Same(expression, instance.SelectedItemsExpression);
     }
 
+    [Fact]
+    public void FluentSelect_AriaLabel()
+    {
+        // Arrange and Act
+        string ariaLabel = "Digits";
+        // If AriaLabel is provided it should be used instead of the Label or Placeholder for the aria-label attribute
+        var cut = Render(@<FluentSelect AriaLabel="@ariaLabel" Placeholder="Select a digit" Label="All digits" Items="@Digits" TOption="string" TValue="string" />);
+        var dropdown = cut.Find("fluent-dropdown");
+        var value = dropdown.GetAttribute("aria-label");
+
+        // Assert
+        Assert.Equal(ariaLabel, value);
+    }
+
     public record Person
     {
         public int Id { get; set; }
         public string? Name { get; set; }
+    }
+
+    private sealed class SelectValidationModel
+    {
+        [Required(ErrorMessage = "Items are required")]
+        public IEnumerable<string>? Items { get; set; }
     }
 }

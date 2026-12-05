@@ -96,8 +96,18 @@ public partial class FluentPaginator : FluentComponentBase
 
     private Task GoLastAsync() => GoToPageAsync(State.LastPageIndex.GetValueOrDefault(0));
 
+    private string? PageStatusAnnouncement => ReferenceEquals(State.CurrentPageChangedBy, this)
+        ? Localizer[Localization.LanguageResource.Paginator_Status, State.CurrentPageIndex + 1, State.LastPageIndex.GetValueOrDefault() + 1]
+        : null;
+
     private async Task GoToPageAsync(int pageIndex)
     {
+        if (Disabled || pageIndex < 0 || pageIndex > State.LastPageIndex.GetValueOrDefault(0) || pageIndex == State.CurrentPageIndex)
+        {
+            return;
+        }
+
+        State.CurrentPageChangedBy = this;
         await State.SetCurrentPageIndexAsync(pageIndex);
         if (CurrentPageIndexChanged.HasDelegate)
         {

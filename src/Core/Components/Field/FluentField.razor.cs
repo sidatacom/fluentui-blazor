@@ -59,7 +59,7 @@ public partial class FluentField : FluentComponentBase, IFluentField
     /// <summary>
     /// Gets or sets an existing FieldInput component to use in the field.
     /// Setting this parameter will define the parameters
-    /// Label, LabelTemplate, LabelPosition, LabelWidth,
+    /// Label, LabelTemplate, FieldStartTemplate, FieldEndTemplate, LabelPosition, LabelWidth,
     /// Required, Disabled,
     /// Message, MessageIcon, MessageTemplate, and MessageCondition.
     /// </summary>
@@ -91,6 +91,14 @@ public partial class FluentField : FluentComponentBase, IFluentField
     /// <inheritdoc cref="IFluentField.LabelTemplate"/>
     [Parameter]
     public RenderFragment? LabelTemplate { get; set; }
+
+    /// <inheritdoc cref="IFluentField.FieldStartTemplate"/>
+    [Parameter]
+    public RenderFragment? FieldStartTemplate { get; set; }
+
+    /// <inheritdoc cref="IFluentField.FieldEndTemplate"/>
+    [Parameter]
+    public RenderFragment? FieldEndTemplate { get; set; }
 
     /// <inheritdoc cref="IFluentField.LabelPosition"/>
     [Parameter]
@@ -286,7 +294,7 @@ public partial class FluentField : FluentComponentBase, IFluentField
         ? CurrentEditContext.GetValidationMessages(_fieldIdentifier)
         : [];
 
-    private static FieldIdentifier CreateFieldIdentifier(LambdaExpression accessor)
+    internal static FieldIdentifier CreateFieldIdentifier(LambdaExpression accessor)
     {
         var accessorBody = accessor.Body;
         while (accessorBody is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unaryExpression)
@@ -294,16 +302,10 @@ public partial class FluentField : FluentComponentBase, IFluentField
             accessorBody = unaryExpression.Operand;
         }
 
-        if (accessorBody is not MemberExpression { Expression: not null } memberExpression)
-        {
-            throw new ArgumentException($"The provided expression contains a {accessorBody.NodeType} which is not supported. Field identifiers only support simple member accessors.", nameof(accessor));
-        }
-
-        var model = Expression.Lambda<Func<object?>>(Expression.Convert(memberExpression.Expression, typeof(object)))
-            .Compile(preferInterpretation: true)()
-            ?? throw new ArgumentException("The provided expression must evaluate to a non-null value.", nameof(accessor));
-
-        return new FieldIdentifier(model, memberExpression.Member.Name);
+        // Delegate indexer and array access parsing to Blazor:
+        // https://github.com/dotnet/aspnetcore/blob/v8.0.0/src/Components/Forms/src/FieldIdentifier.cs#L139-L147
+        return FieldIdentifier.Create(
+            Expression.Lambda<Func<object?>>(Expression.Convert(accessorBody, typeof(object))));
     }
 
     private void DetachValidationStateChangedListener()

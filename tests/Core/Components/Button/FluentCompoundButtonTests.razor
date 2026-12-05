@@ -24,10 +24,30 @@
     public void FluentCompoundButton_AutofocusAttribute()
     {
         // Arrange && Act
-        var cut = Render(@<FluentCompoundButton AutoFocus="true">fluent-compound-button</FluentCompoundButton>);
+        var cut = Render(@<FluentCompoundButton Id="my-id" Autofocus="true">fluent-compound-button</FluentCompoundButton>);
 
         // Assert
         cut.Verify();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("\t\r\n")]
+    public void Autofocus_InvalidId_GeneratesStableIdAndFocusesOnce(string? id)
+    {
+        var cut = Render(@<FluentCompoundButton Id="@id" Autofocus="true">Focus</FluentCompoundButton>)
+            .FindComponent<FluentCompoundButton>();
+        var generatedId = cut.Instance.Id;
+        Assert.False(string.IsNullOrWhiteSpace(generatedId));
+        Assert.Equal(generatedId, cut.Find("fluent-compound-button").Id);
+
+        cut.Render();
+
+        Assert.Equal(generatedId, cut.Instance.Id);
+        var invocation = Assert.Single(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"]);
+        Assert.Equal(new object?[] { generatedId, false }, invocation.Arguments);
     }
 
     [Theory]
@@ -189,6 +209,20 @@
     }
 
     [Fact]
+    public void FluentCompoundButton_OnClick_DisabledFocusable()
+    {
+        // Arrange
+        var clicked = false;
+        var cut = Render(@<FluentCompoundButton DisabledFocusable="true" OnClick="@(e => { clicked = true; })" Label="Label"><Description>Description content</Description></FluentCompoundButton>);
+
+        // Act
+        cut.Find("fluent-compound-button").Click();
+
+        // Assert
+        Assert.False(clicked);
+    }
+
+    [Fact]
     public void FluentCompoundButton_OnClick_Disabled()
     {
         var clicked = false;
@@ -244,6 +278,16 @@
         // Assert
         Assert.False(clickedondiv);
         Assert.True(clicked);
+    }
+
+    [Fact]
+    public void FluentCompoundButton_Title_IconOnly()
+    {
+        // Arrange && Act
+        var cut = Render(@<FluentCompoundButton IconOnly="true" Title="My Title"><svg viewBox="0 0 20 20"></svg></FluentCompoundButton>);
+
+        // Assert
+        Assert.Equal("My Title", cut.Find("fluent-compound-button").GetAttribute("aria-label"));
     }
 
     [Fact]

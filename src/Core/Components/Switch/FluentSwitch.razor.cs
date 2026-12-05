@@ -20,6 +20,8 @@ public partial class FluentSwitch : FluentInputBase<bool>, ITooltipComponent, IF
     public FluentSwitch(LibraryConfiguration configuration) : base(configuration)
     {
         LabelPosition ??= Components.LabelPosition.After;
+
+        MessageCondition ??= CreateRequiredMessageCondition(() => !Value);
     }
 
     /// <inheritdoc />
@@ -69,6 +71,11 @@ public partial class FluentSwitch : FluentInputBase<bool>, ITooltipComponent, IF
     {
         ArgumentNullException.ThrowIfNull(e);
 
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         CurrentValue = !CurrentValue;
 
         await ReportValidityAsync();
@@ -81,6 +88,8 @@ public partial class FluentSwitch : FluentInputBase<bool>, ITooltipComponent, IF
         {
             await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "checked", "boolean");
         }
+
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     /// <summary>

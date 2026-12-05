@@ -41,23 +41,7 @@ public partial class FluentCalendar<TValue> : FluentCalendarBase<TValue>
     /// <param name="configuration">The configuration settings used to initialize the calendar. Cannot be null.</param>
     public FluentCalendar(LibraryConfiguration configuration) : base(configuration)
     {
-        // Default conditions for the message
-        MessageCondition = (field) =>
-        {
-            if (EditContext?.GetValidationMessages(FieldIdentifier).Any() == true)
-            {
-                return false;
-            }
-
-            field.MessageIcon = FluentStatus.ErrorIcon;
-            field.Message = Localizer[Localization.LanguageResource.Calendar_RequiredMessage];
-
-            return FocusLost &&
-                   (Required ?? false)
-                   && !(Disabled ?? false)
-                   && !ReadOnly
-                   && CurrentValue.IsNullOrDefault();
-        };
+        MessageCondition ??= CreateRequiredMessageCondition(() => CurrentValue.IsNullOrDefault());
     }
 
     /// <summary />
@@ -194,7 +178,11 @@ public partial class FluentCalendar<TValue> : FluentCalendarBase<TValue>
         if (firstRender)
         {
             // Import the JavaScript module
-            await JSModule.ImportJavaScriptModuleAsync(JAVASCRIPT_FILE);
+            if (!await JSModule.TryImportJavaScriptModuleAsync(JAVASCRIPT_FILE))
+            {
+                return;
+            }
+
             await RefreshAccessibilityKeyboardAsync(firstRender);
         }
         else if (_refreshAccessibilityPending)
@@ -237,6 +225,15 @@ public partial class FluentCalendar<TValue> : FluentCalendarBase<TValue>
     internal async Task SetFirstFocusableAsync()
     {
         await JSModule.ObjectReference.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Calendar.SetFirstFocusable", _calendarReference);
+    }
+
+    /// <inheritdoc />
+    protected internal override string? AutofocusBySelector => ".day[tabindex='0'], .month[tabindex='0'], .year[tabindex='0']";
+
+    /// <inheritdoc />
+    public override Task FocusAsync(bool preventScroll = false)
+    {
+        return Disabled == true ? Task.CompletedTask : base.FocusAsync(preventScroll);
     }
 
     /// <summary>
@@ -660,4 +657,3 @@ public partial class FluentCalendar<TValue> : FluentCalendarBase<TValue>
         Down,
     }
 }
-

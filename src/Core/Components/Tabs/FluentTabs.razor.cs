@@ -14,7 +14,6 @@ namespace Microsoft.FluentUI.AspNetCore.Components;
 /// </summary>
 public partial class FluentTabs : FluentComponentBase
 {
-    private string? _clientActiveTabId;
     private bool _overflowInitialized;
     private bool? _previousOverflowValue;
     private bool _refreshOverflowAfterRender;
@@ -162,14 +161,7 @@ public partial class FluentTabs : FluentComponentBase
     /// <summary />
     protected override void OnParametersSet()
     {
-        var activeTabId = ActiveTabId ?? ActiveTab?.Id;
-        if (string.Equals(activeTabId, _clientActiveTabId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        ActiveTabIdAttribute = activeTabId;
-        _clientActiveTabId = null;
+        ActiveTabIdAttribute = ActiveTabId ?? ActiveTab?.Id;
     }
 
     /// <summary />
@@ -181,7 +173,7 @@ public partial class FluentTabs : FluentComponentBase
         // Dispose the overflow observer if the Overflow property is false and it was previously initialized
         if (!Overflow && _overflowInitialized)
         {
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Overflow.Dispose", TabListId);
+            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Tabs.DisposeOverflow", TabListId);
             _overflowInitialized = false;
             OverflowTabs = [];
         }
@@ -196,7 +188,7 @@ public partial class FluentTabs : FluentComponentBase
         // Initialize the overflow observer
         if (Overflow && !_overflowInitialized)
         {
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Overflow.Initialize", TabListId, "fluent-tab", 0, 0, "activeid", true, true);
+            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Tabs.InitializeOverflow", TabListId);
             _overflowInitialized = true;
         }
 
@@ -204,7 +196,7 @@ public partial class FluentTabs : FluentComponentBase
         if (_overflowInitialized && _refreshOverflowAfterRender)
         {
             _refreshOverflowAfterRender = false;
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Overflow.Refresh", TabListId);
+            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow", TabListId);
         }
 
         _previousOverflowValue = Overflow;
@@ -254,16 +246,14 @@ public partial class FluentTabs : FluentComponentBase
         {
             if (Tabs.Remove(tab))
             {
-                var firstTab = Tabs.FirstOrDefault();
-                var firstTabId = firstTab?.Id;
-
-                // Set the first ActiveTab and ActiveTabId
-                if (!string.Equals(firstTabId, tab.Id, StringComparison.Ordinal))
+                if (string.Equals(ActiveTabId ?? ActiveTab?.Id, tab.Id, StringComparison.Ordinal))
                 {
+                    var firstTab = Tabs.FirstOrDefault();
+                    var firstTabId = firstTab?.Id;
+
                     ActiveTab = firstTab;
                     ActiveTabId = firstTabId;
                     ActiveTabIdAttribute = firstTabId;
-                    _clientActiveTabId = null;
 
                     if (ActiveTabChanged.HasDelegate)
                     {
@@ -294,9 +284,15 @@ public partial class FluentTabs : FluentComponentBase
             return;
         }
 
+        // Ignore an obsolete attribute echo, but always accept a new client selection.
+        if (args.IsAttributeSynchronized && !string.Equals(args.ActiveId, ActiveTabIdAttribute, StringComparison.Ordinal))
+        {
+            return;
+        }
+
         // Search for the tab
         var tab = Tabs.FirstOrDefault(t => string.Equals(t.Id, args.ActiveId, StringComparison.Ordinal));
-        await SetActiveTabAsync(tab, updateActiveIdAttribute: false);
+        await SetActiveTabAsync(tab);
     }
 
     /// <summary>
@@ -319,7 +315,7 @@ public partial class FluentTabs : FluentComponentBase
     {
         if (_overflowInitialized)
         {
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Overflow.Refresh", TabListId);
+            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow", TabListId);
         }
         else if (Overflow)
         {
@@ -332,7 +328,7 @@ public partial class FluentTabs : FluentComponentBase
     {
         if (_overflowInitialized)
         {
-            await JSRuntime.InvokeFluentVoidAsync("Microsoft.FluentUI.Blazor.Components.Overflow.Dispose", TabListId);
+            await JSRuntime.InvokeFluentVoidAsync("Microsoft.FluentUI.Blazor.Components.Tabs.DisposeOverflow", TabListId);
             _overflowInitialized = false;
         }
 
@@ -348,7 +344,7 @@ public partial class FluentTabs : FluentComponentBase
     /// <summary>
     /// Sets the specified tab as the active tab.
     /// </summary>
-    private async Task<bool> SetActiveTabAsync(FluentTab? tab, bool updateActiveIdAttribute = true)
+    private async Task<bool> SetActiveTabAsync(FluentTab? tab)
     {
         if (tab is null || Disabled || tab.Disabled || !tab.Visible)
         {
@@ -364,17 +360,8 @@ public partial class FluentTabs : FluentComponentBase
 
         ActiveTabId = tab.Id;
         ActiveTab = tab;
+        ActiveTabIdAttribute = tab.Id;
         _refreshOverflowAfterRender = Overflow;
-
-        if (updateActiveIdAttribute)
-        {
-            ActiveTabIdAttribute = tab.Id;
-            _clientActiveTabId = null;
-        }
-        else
-        {
-            _clientActiveTabId = tab.Id;
-        }
 
         if (activeTabIdChanged && ActiveTabIdChanged.HasDelegate)
         {
@@ -406,7 +393,7 @@ public partial class FluentTabs : FluentComponentBase
         }
 
         var overflowTabIds = args.Items?
-            .Where(item => item.Overflow && !string.IsNullOrEmpty(item.Id))
+            .Where(item => !string.IsNullOrEmpty(item.Id))
             .Select(item => item.Id!)
             .ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
 

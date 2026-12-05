@@ -6,7 +6,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection.Metadata;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace Microsoft.FluentUI.AspNetCore.Components;
 
@@ -21,6 +20,8 @@ public partial class FluentCheckbox : FluentInputBase<bool>, IFluentComponentEle
     public FluentCheckbox(LibraryConfiguration configuration) : base(configuration)
     {
         LabelPosition = Components.LabelPosition.After;
+
+        MessageCondition ??= CreateRequiredMessageCondition(() => !Value);
     }
 
     /// <inheritdoc />
@@ -124,11 +125,12 @@ public partial class FluentCheckbox : FluentInputBase<bool>, IFluentComponentEle
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (firstRender && await JSRuntime.TryInvokeFluentVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "checked", "boolean"))
         {
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "checked", "boolean");
-            await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "indeterminate", "boolean", "", true);
+            await JSRuntime.TryInvokeFluentVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "indeterminate", "boolean", "", true);
         }
+
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     private bool _checked => ThreeState ? CheckState ?? Value : Value;
@@ -169,6 +171,11 @@ public partial class FluentCheckbox : FluentInputBase<bool>, IFluentComponentEle
     private async Task OnCheckChangedHandlerAsync(ChangeEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
+
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
 
         if (ThreeState)
         {

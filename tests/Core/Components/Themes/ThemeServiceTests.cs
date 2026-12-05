@@ -2,6 +2,7 @@
 // This file is licensed to you under the MIT License.
 // ------------------------------------------------------------------------
 
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Xunit;
@@ -337,6 +338,85 @@ public class ThemeServiceTests
         Assert.False(result);
         var inv = Assert.Single(js.Invocations);
         Assert.Equal("Blazor.theme.isDarkMode", inv.Identifier);
+        Assert.Empty(inv.Arguments);
+    }
+
+    [Fact]
+    public async Task IsExactBrandColorAsync_ReturnsValueFromJs()
+    {
+        var js = new FakeJSRuntime();
+        js.SetResult("Blazor.theme.isExactBrandColor", true);
+        var sut = new ThemeService(js);
+
+        var result = await sut.IsExactBrandColorAsync();
+
+        Assert.True(result);
+        var inv = Assert.Single(js.Invocations);
+        Assert.Equal("Blazor.theme.isExactBrandColor", inv.Identifier);
+        Assert.Empty(inv.Arguments);
+    }
+
+    [Fact]
+    public async Task GetThemeSettingsAsync_ReturnsSettingsFromJs()
+    {
+        var js = new FakeJSRuntime();
+        var expected = new ThemeSettings("#0078D4", 0.1, 0.2, ThemeMode.Dark, IsExact: true);
+        js.SetResult("Blazor.theme.getThemeSettings", expected);
+        var sut = new ThemeService(js);
+
+        var result = await sut.GetThemeSettingsAsync();
+
+        Assert.Equal(expected, result);
+        var inv = Assert.Single(js.Invocations);
+        Assert.Equal("Blazor.theme.getThemeSettings", inv.Identifier);
+        Assert.Empty(inv.Arguments);
+    }
+
+    [Fact]
+    public void ThemeSettings_JsonDeserialize_RoundTripsLowercaseDarkMode()
+    {
+        const string json = """
+            {
+              "color": "#0078D4",
+              "hueTorsion": 0.1,
+              "vibrancy": 0.2,
+              "mode": "dark",
+              "isExact": true
+            }
+            """;
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var result = JsonSerializer.Deserialize<ThemeSettings>(json, options);
+
+        Assert.NotNull(result);
+        Assert.Equal(ThemeMode.Dark, result!.Mode);
+        Assert.Equal("#0078D4", result.Color);
+        Assert.Equal(0.1, result.HueTorsion);
+        Assert.Equal(0.2, result.Vibrancy);
+        Assert.True(result.IsExact);
+
+        var darkMember = typeof(ThemeMode).GetMember(nameof(ThemeMode.Dark)).Single();
+        var supportsLowercaseMemberNames = darkMember.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonStringEnumMemberNameAttribute), inherit: true).Length > 0;
+        var expectedMode = supportsLowercaseMemberNames ? "dark" : "Dark";
+
+        var roundTrip = JsonSerializer.Serialize(result, options);
+        using var document = JsonDocument.Parse(roundTrip);
+
+        Assert.Equal(expectedMode, document.RootElement.GetProperty("mode").GetString());
+    }
+
+    [Fact]
+    public async Task GetThemeSettingsAsync_WhenJsReturnsNull_ReturnsNull()
+    {
+        var js = new FakeJSRuntime();
+        js.SetResult("Blazor.theme.getThemeSettings", result: null);
+        var sut = new ThemeService(js);
+
+        var result = await sut.GetThemeSettingsAsync();
+
+        Assert.Null(result);
+        var inv = Assert.Single(js.Invocations);
+        Assert.Equal("Blazor.theme.getThemeSettings", inv.Identifier);
         Assert.Empty(inv.Arguments);
     }
 

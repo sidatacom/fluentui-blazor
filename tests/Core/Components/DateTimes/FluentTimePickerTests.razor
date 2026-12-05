@@ -1,4 +1,5 @@
-﻿@using System.Globalization
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Globalization
 @using System.Reflection
 @using Microsoft.FluentUI.AspNetCore.Components.Extensions
 @using System.Runtime.InteropServices
@@ -27,6 +28,32 @@
         timePicker.Verify();
     }
 
+    [Theory]
+    [InlineData(DatePickerRenderStyle.FluentUI, false)]
+    [InlineData(DatePickerRenderStyle.FluentUI, true)]
+    [InlineData(DatePickerRenderStyle.Native, false)]
+    [InlineData(DatePickerRenderStyle.Native, true)]
+    public void OnAfterRenderAsync_Autofocus_AppliesOnlyOnFirstRender(DatePickerRenderStyle renderStyle, bool autofocus)
+    {
+        var cut = Render<FluentTimePicker<DateTime>>(parameters => parameters
+            .Add(p => p.Id, "autofocus-time-picker")
+            .Add(p => p.Culture, InvariantCulture)
+            .Add(p => p.RenderStyle, renderStyle)
+            .Add(p => p.Autofocus, autofocus));
+
+        var invocations = JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"];
+        Assert.Equal(autofocus, invocations.Count > 0);
+        Assert.All(invocations, invocation =>
+        {
+            Assert.Equal("autofocus-time-picker", invocation.Arguments[0]);
+            Assert.Equal(false, invocation.Arguments[1]);
+        });
+
+        cut.Render(parameters => parameters.Add(p => p.Autofocus, true));
+
+        Assert.Equal(autofocus, JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"].Count > 0);
+    }
+
     [Fact]
     public void FluentTimePicker_DefaultValue_FluentUIStyle()
     {
@@ -50,6 +77,72 @@
 
         // Assert
         timePicker.Verify();
+    }
+
+    [Theory]
+    [InlineData(1, 24, 0, "min", "01:00")]
+    [InlineData(8, 24, 0, "min", "08:00")]
+    [InlineData(0, 1, 0, "max", "01:00")]
+    [InlineData(0, 23, 0, "max", "23:00")]
+    [InlineData(0, 24, 1, "step", 60)]
+    [InlineData(0, 24, 60, "step", 3600)]
+    public void OnAfterRenderAsync_NativeStyleWithConstraint_CopiesExpectedAttribute(int startHour, int endHour, int increment, string expectedAttribute, object expectedValue)
+    {
+        // Arrange & Act
+        var timePicker = Render(@<FluentTimePicker TValue="DateTime"
+                                                   Culture="@InvariantCulture"
+                                                   RenderStyle="DatePickerRenderStyle.Native"
+                                                   StartHour="@startHour"
+                                                   EndHour="@endHour"
+                                                   Increment="@increment" />);
+        var timePickerInstance = timePicker.FindComponent<FluentTimePicker<DateTime>>().Instance;
+
+        // Assert
+        var invocation = JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Utilities.Attributes.copyToShadow");
+        Assert.Equal(new object?[] { timePickerInstance.Id, "[part='control']", expectedAttribute, expectedValue }, invocation.Arguments);
+    }
+
+    [Theory]
+    [InlineData(0, 18, 15, "min")]
+    [InlineData(8, 24, 15, "max")]
+    [InlineData(8, 18, 0, "step")]
+    public void OnAfterRenderAsync_NativeStyleAtBoundary_DoesNotCopyAttribute(int startHour, int endHour, int increment, string omittedAttribute)
+    {
+        // Arrange & Act
+        Render(@<FluentTimePicker TValue="DateTime"
+                                 Culture="@InvariantCulture"
+                                 RenderStyle="DatePickerRenderStyle.Native"
+                                 StartHour="@startHour"
+                                 EndHour="@endHour"
+                                 Increment="@increment" />);
+
+        // Assert
+        Assert.DoesNotContain(JSInterop.Invocations, invocation =>
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Utilities.Attributes.copyToShadow" &&
+            Equals(invocation.Arguments[2], omittedAttribute));
+        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Utilities.Attributes.copyToShadow", 2);
+    }
+
+    [Fact]
+    public void TimeEqualityComparer_GetHashCode_UsesHourAndMinuteOnly()
+    {
+        // Arrange
+        var comparerField = typeof(FluentTimePicker<DateTime>).GetField("TimeComparer", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(comparerField);
+
+        var comparer = (IEqualityComparer<DateTime?>)comparerField!.GetValue(null)!;
+        var first = new DateTime(2023, 1, 1, 10, 30, 0);
+        var second = new DateTime(2023, 1, 2, 10, 30, 5);
+        var different = new DateTime(2023, 1, 3, 11, 30, 0);
+
+        // Act
+        var firstHash = comparer.GetHashCode(first);
+        var secondHash = comparer.GetHashCode(second);
+        var differentHash = comparer.GetHashCode(different);
+
+        // Assert
+        Assert.Equal(firstHash, secondHash);
+        Assert.NotEqual(firstHash, differentHash);
     }
 
     [Theory]
@@ -136,10 +229,49 @@
     }
 
     [Theory]
+    [InlineData(-1, 18, 15, "StartHour")]
+    [InlineData(8, 25, 15, "EndHour")]
+    [InlineData(8, 18, -1, "Increment")]
+    [InlineData(8, 18, 61, "Increment")]
+    [InlineData(8, 8, 15, "EndHour")]
+    [InlineData(9, 8, 15, "EndHour")]
+    public void FluentTimePicker_InvalidTimeRange_ThrowsArgumentOutOfRangeException(int startHour, int endHour, int increment, string expectedParameterName)
+    {
+        // Act
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Render(@<FluentTimePicker TValue="DateTime"
+                                     Culture="@InvariantCulture"
+                                     StartHour="@startHour"
+                                     EndHour="@endHour"
+                                     Increment="@increment" />));
+
+        // Assert
+        Assert.Equal(expectedParameterName, exception.ParamName);
+    }
+
+    [Fact]
+    public void FluentTimePicker_InclusiveBoundaries_DoesNotThrowException()
+    {
+        // Arrange & Act
+        var timePicker = Render(@<FluentTimePicker TValue="DateTime"
+                                                   Culture="@InvariantCulture"
+                                                   RenderStyle="DatePickerRenderStyle.Native"
+                                                   StartHour="0"
+                                                   EndHour="24"
+                                                   Increment="0" />);
+
+        // Assert
+        Assert.NotNull(timePicker);
+        JSInterop.VerifyNotInvoke("Microsoft.FluentUI.Blazor.Utilities.Attributes.copyToShadow");
+    }
+
+    [Theory]
     [InlineData(8, 12, 30, 9, "08:00", "12:00")]
     [InlineData(8, 18, 15, 41, "08:00", "18:00")]
     [InlineData(7, 18, 5, 133, "07:00", "18:00")]
     [InlineData(9, 17, 7, 69, "09:00", "16:56")]
+    [InlineData(0, 24, 60, 24, "00:00", "23:00")]
+    [InlineData(0, 24, 15, 96, "00:00", "23:45")]
     public void FluentTimePicker_Items_GeneratesExpectedTimes(int startHour, int endHour, int increment, int expectedCount, string expectedFirst, string expectedLast)
     {
         // Arrange & Act
@@ -186,6 +318,45 @@
 
         // Assert
         Assert.Equal(testTime, timePickerInstance.Value);
+    }
+
+    [Theory]
+    [InlineData("15:00", "15:02", "15:25")]
+    [InlineData("15:00:30", "15:02:30", "15:25:30")]
+    public void FluentTimePicker_NativeStyle_ChangingMinutes_PreservesBrowserValueFormat(string initialValue, string intermediateValue, string finalValue)
+    {
+        var time = TimeOnly.Parse(initialValue, CultureInfo.InvariantCulture);
+        var date = new DateOnly(2023, 1, 1);
+        var dateTime = date.ToDateTime(time);
+        DateTime? nullableDateTime = dateTime;
+        var timeOnly = time;
+        TimeOnly? nullableTimeOnly = time;
+
+        var timePickers = new[]
+        {
+            Render(@<FluentTimePicker Culture="@InvariantCulture" RenderStyle="DatePickerRenderStyle.Native" @bind-Value="@dateTime" />),
+            Render(@<FluentTimePicker Culture="@InvariantCulture" RenderStyle="DatePickerRenderStyle.Native" @bind-Value="@nullableDateTime" />),
+            Render(@<FluentTimePicker Culture="@InvariantCulture" RenderStyle="DatePickerRenderStyle.Native" @bind-Value="@timeOnly" />),
+            Render(@<FluentTimePicker Culture="@InvariantCulture" RenderStyle="DatePickerRenderStyle.Native" @bind-Value="@nullableTimeOnly" />),
+        };
+
+        foreach (var timePicker in timePickers)
+        {
+            var input = timePicker.Find("fluent-text-input");
+            Assert.Equal(initialValue, input.GetAttribute("value"));
+
+            input.Change(intermediateValue);
+            Assert.Equal(intermediateValue, input.GetAttribute("value"));
+
+            input.Change(finalValue);
+            Assert.Equal(finalValue, input.GetAttribute("value"));
+        }
+
+        var expectedTime = TimeOnly.Parse(finalValue, CultureInfo.InvariantCulture);
+        Assert.Equal(date.ToDateTime(expectedTime), dateTime);
+        Assert.Equal(date.ToDateTime(expectedTime), nullableDateTime);
+        Assert.Equal(expectedTime, timeOnly);
+        Assert.Equal(expectedTime, nullableTimeOnly);
     }
 
     [Theory]
@@ -307,6 +478,66 @@
 
         // Assert
         Assert.True(timePickerInstance.Required);
+    }
+
+    [Fact]
+    public void FluentTimePicker_Required_EmptyFocusOut_ShowsDefaultRequiredMessage()
+    {
+        var timePicker = Render(@<FluentTimePicker TValue="DateTime?" Culture="@InvariantCulture" Required="true" RenderStyle="DatePickerRenderStyle.Native" />);
+
+        timePicker.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("This field is required", timePicker.Markup);
+    }
+
+    [Theory]
+    [InlineData(DatePickerRenderStyle.FluentUI)]
+    [InlineData(DatePickerRenderStyle.Native)]
+    public void FluentTimePicker_EditFormValidation_ShowsModelMessage(DatePickerRenderStyle renderStyle)
+    {
+        var model = new TimePickerValidationModel();
+        var timePicker = Render(@<EditForm Model="@model">
+            <DataAnnotationsValidator />
+            <FluentTimePicker TValue="DateTime?"
+                              Culture="@InvariantCulture"
+                              Label="Time"
+                              RenderStyle="@renderStyle"
+                              @bind-Value="@model.Time" />
+            <button type="submit">Submit</button>
+        </EditForm>);
+
+        timePicker.Find("button[type='submit']").Click();
+
+        var messages = timePicker.FindAll("fluent-field fluent-text[slot='message']");
+        Assert.Contains(messages, message => message.TextContent.Contains("Time is required", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(DatePickerRenderStyle.FluentUI)]
+    [InlineData(DatePickerRenderStyle.Native)]
+    public async Task FluentTimePicker_Uses_ValidationFieldFor_WhenProvided(DatePickerRenderStyle renderStyle)
+    {
+        var model = new TimePickerValidationModel();
+        var editContext = new EditContext(model);
+        var messageStore = new ValidationMessageStore(editContext);
+
+        var timePicker = Render(@<CascadingValue Value="@editContext">
+            <FluentTimePicker TValue="DateTime?"
+                              Culture="@InvariantCulture"
+                              RenderStyle="@renderStyle"
+                              @bind-Value="@model.Time"
+                              ValidationFieldFor="@(() => model.AlternateTime)" />
+        </CascadingValue>);
+
+        await timePicker.InvokeAsync(() =>
+        {
+            messageStore.Add(editContext.Field(nameof(TimePickerValidationModel.Time)), "Time is invalid");
+            messageStore.Add(editContext.Field(nameof(TimePickerValidationModel.AlternateTime)), "Alternate time is invalid");
+            editContext.NotifyValidationStateChanged();
+        });
+
+        Assert.Contains("Alternate time is invalid", timePicker.Markup);
+        Assert.DoesNotContain("Time is invalid", timePicker.Markup);
     }
 
     [Fact]
@@ -445,4 +676,14 @@
         Assert.Equal(DatePickerRenderStyle.FluentUI, fluentUIInstance.RenderStyle);
         Assert.Equal(DatePickerRenderStyle.Native, nativeInstance.RenderStyle);
     }
+
+    private sealed class TimePickerValidationModel
+    {
+        [Required(ErrorMessage = "Time is required")]
+        public DateTime? Time { get; set; }
+
+        public DateTime? AlternateTime { get; set; }
+    }
+
+
 }

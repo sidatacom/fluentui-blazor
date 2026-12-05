@@ -29,6 +29,71 @@
     }
 
     [Fact]
+    public void FluentCalendar_AutofocusBySelector_DisabledDays_SelectsFirstSelectableDay()
+    {
+        using var context = new DateTimeProviderContext(new DateTime(2022, 2, 15));
+        var calendar = Render(@<FluentCalendar TValue="DateTime" Id="calendar-focus" Culture="@InvariantCulture"
+                            Value="@(new System.DateTime(2022, 02, 15))"
+                            DisabledDateFunc="@((date) => date.Day <= 3)" />);
+        var component = calendar.FindComponent<FluentCalendar<DateTime>>();
+
+        var day = calendar.Find(component.Instance.AutofocusBySelector!);
+
+        Assert.Equal("2022-02-04", day.GetAttribute("value"));
+        Assert.False(day.HasAttribute("disabled"));
+        Assert.False(day.HasAttribute("inactive"));
+    }
+
+    [Fact]
+    public void FluentCalendar_AutofocusBySelector_ReadOnly_MatchesNoDay()
+    {
+        using var context = new DateTimeProviderContext(new DateTime(2022, 2, 15));
+        var calendar = Render(@<FluentCalendar TValue="DateTime" Id="calendar-focus" Culture="@InvariantCulture"
+                            Value="@(new System.DateTime(2022, 02, 15))" ReadOnly="true" />);
+        var component = calendar.FindComponent<FluentCalendar<DateTime>>();
+
+        Assert.Empty(calendar.FindAll(component.Instance.AutofocusBySelector!));
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Days)]
+    [InlineData(CalendarViews.Months)]
+    [InlineData(CalendarViews.Years)]
+    public async Task FocusAsync_DisabledCalendar_DoesNotRequestFocus(CalendarViews view)
+    {
+        using var context = new DateTimeProviderContext(new DateTime(2022, 2, 15));
+
+        var calendar = Render(@<FluentCalendar TValue="DateTime" Id="disabled-calendar"
+                            View="@view" Disabled="true" Autofocus="true" />)
+            .FindComponent<FluentCalendar<DateTime>>();
+
+        await calendar.InvokeAsync(() => calendar.Instance.FocusAsync(true));
+
+        Assert.Empty(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"]);
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Days)]
+    [InlineData(CalendarViews.Months)]
+    [InlineData(CalendarViews.Years)]
+    public async Task FocusAsync_CalendarEnabledAfterRendering_FocusesOnlyOnRequest(CalendarViews view)
+    {
+        using var context = new DateTimeProviderContext(new DateTime(2022, 2, 15));
+
+        var calendar = Render(@<FluentCalendar TValue="DateTime" Id="disabled-calendar"
+                            View="@view" Disabled="true" Autofocus="true" />)
+            .FindComponent<FluentCalendar<DateTime>>();
+
+        calendar.Render(parameters => parameters.Add(p => p.Disabled, false));
+        Assert.Empty(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"]);
+
+        await calendar.InvokeAsync(() => calendar.Instance.FocusAsync(true));
+
+        var invocation = Assert.Single(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Utilities.DomFunctions.focus"]);
+        Assert.Equal(new object?[] { "disabled-calendar", true, calendar.Instance.AutofocusBySelector }, invocation.Arguments);
+    }
+
+    [Fact]
     public void FluentCalendar_Title()
     {
         using var context = new DateTimeProviderContext(DateTime.Now);
@@ -403,6 +468,40 @@ value=""2022-02-20"">20</div>");
     [InlineData(CalendarViews.Days)]
     [InlineData(CalendarViews.Months)]
     [InlineData(CalendarViews.Years)]
+    public void FluentCalendar_MinDateBeyondCalendarMaximum(CalendarViews view)
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+
+        var culture = CultureInfo.GetCultureInfo("ar-SA");
+        DateTime? value = DateTime.Parse("2022-04-15", CultureInfo.InvariantCulture);
+        DateTime minDate = DateTime.MaxValue;
+
+        var calendar = Render(@<FluentCalendar TValue="DateTime?" Culture="@culture" View="@view" Value="@value" MinDate="@minDate" />);
+
+        Assert.NotEmpty(calendar.Find(".label").TextContent);
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Days)]
+    [InlineData(CalendarViews.Months)]
+    [InlineData(CalendarViews.Years)]
+    public void FluentCalendar_MaxDateBeforeCalendarMinimum(CalendarViews view)
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+
+        var culture = CultureInfo.GetCultureInfo("ar-SA");
+        DateTime? value = DateTime.Parse("2022-04-15", CultureInfo.InvariantCulture);
+        DateTime maxDate = DateTime.MinValue;
+
+        var calendar = Render(@<FluentCalendar TValue="DateTime?" Culture="@culture" View="@view" Value="@value" MaxDate="@maxDate" />);
+
+        Assert.NotEmpty(calendar.Find(".label").TextContent);
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Days)]
+    [InlineData(CalendarViews.Months)]
+    [InlineData(CalendarViews.Years)]
     public void FluentCalendar_Maximum_View(CalendarViews view)
     {
         using var context = new DateTimeProviderContext(DateTime.Now);
@@ -436,6 +535,26 @@ value=""2022-02-20"">20</div>");
         // Assert
         Assert.True(component.HasAttribute("readonly"));
         Assert.True(label.HasAttribute("readonly"));
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Months, false)]
+    [InlineData(CalendarViews.Months, true)]
+    [InlineData(CalendarViews.Years, false)]
+    [InlineData(CalendarViews.Years, true)]
+    public void FluentCalendar_MonthAndYearCells_HaveButtonRoleUnlessReadOnly(CalendarViews view, bool readOnly)
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+
+        DateTime? value = DateTime.Parse("2022-04-15", CultureInfo.InvariantCulture);
+
+        // Arrange & Act
+        var calendar = Render(@<FluentCalendar TValue="DateTime?" Value="@value" ReadOnly="@readOnly" View="@view" Culture="@InvariantCulture" />);
+        var cells = calendar.FindAll(view == CalendarViews.Months ? ".month" : ".year");
+
+        // Assert
+        Assert.NotEmpty(cells);
+        Assert.All(cells, cell => Assert.Equal(readOnly ? null : "button", cell.GetAttribute("role")));
     }
 
 
@@ -507,6 +626,46 @@ value=""2022-02-20"">20</div>");
 
         // Assert
         calendar.Verify(suffix: view.GetDescription());
+    }
+
+    [Theory]
+    [InlineData(CalendarViews.Years, false)]
+    [InlineData(CalendarViews.Days, true)]
+    public void FluentCalendar_Title_WhenComputedReadOnly_IsNotFocusable(CalendarViews view, bool disabled)
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+
+        // Arrange
+        var calendar = Render(@<FluentCalendar TValue="DateTime"
+                                                View="@view"
+                                                Disabled="@disabled"
+                                                PickerMonth="@(new DateTime(2022, 4, 15))" />);
+
+        // Act
+        var title = calendar.Find(".label");
+
+        // Assert
+        Assert.False(title.HasAttribute("role"));
+        Assert.False(title.HasAttribute("tabindex"));
+    }
+
+    [Fact]
+    public void FluentCalendar_Title_WhenBothDirectionsUnavailable_IsNotFocusable()
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+
+        // Arrange
+        var calendar = Render(@<FluentCalendar TValue="DateTime"
+                                                PickerMonth="@(new DateTime(2022, 4, 15))"
+                                                MinDate="@(new DateTime(2022, 4, 1))"
+                                                MaxDate="@(new DateTime(2022, 4, 30))" />);
+
+        // Act
+        var title = calendar.Find(".label");
+
+        // Assert
+        Assert.False(title.HasAttribute("role"));
+        Assert.False(title.HasAttribute("tabindex"));
     }
 
     [Fact]
@@ -664,6 +823,17 @@ value=""2022-02-20"">20</div>");
     }
 
     [Fact]
+    public void FluentCalendar_Required_FocusOut_ShowsDefaultRequiredMessage()
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+        var cut = Render(@<FluentCalendar TValue="DateTime?" Required="true" />);
+
+        cut.Find(".fluent-calendar").TriggerEvent("onfocusout", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
+
+        Assert.Contains("This field is required", cut.Markup);
+    }
+
+    [Fact]
     public void FluentCalendar_AllDaysAreDisabled_WithDisabledDateFunc()
     {
         using var context = new DateTimeProviderContext(DateTime.Now);
@@ -802,6 +972,72 @@ value=""2022-02-20"">20</div>");
 
         // Assert
         Assert.Empty(SelectedDays);
+    }
+
+    [Fact]
+    public void FluentCalendar_SelectMode_Multiple_SelectedDaysArePressed()
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+        IEnumerable<DateTime> SelectedDays = [];
+        string[] DAYS = ["2022-06-15", "2022-06-18", "2022-06-25"];
+        string NOT_SELECTED_DAY = "2022-06-16";
+
+        // Arrange
+        var calendar = Render(@<FluentCalendar TValue="DateTime" PickerMonth="@System.DateTime.Parse(DAYS[0])" SelectMode="CalendarSelectMode.Multiple"
+        @bind-SelectedDates="@SelectedDays" />);
+
+        // Act: select 3 days
+        foreach (var value in DAYS)
+        {
+            calendar.Find($"div[value='{value}']").Click();
+        }
+
+        // Assert
+        foreach (var value in DAYS)
+        {
+            Assert.Equal("true", calendar.Find($"div[value='{value}']").GetAttribute("aria-pressed"));
+        }
+
+        Assert.False(calendar.Find($"div[value='{NOT_SELECTED_DAY}']").HasAttribute("aria-pressed"));
+
+        // Act: unselect the first day
+        calendar.Find($"div[value='{DAYS[0]}']").Click();
+
+        // Assert
+        Assert.False(calendar.Find($"div[value='{DAYS[0]}']").HasAttribute("aria-pressed"));
+        Assert.Equal("true", calendar.Find($"div[value='{DAYS[1]}']").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void FluentCalendar_SelectMode_Range_SelectedDaysArePressed()
+    {
+        using var context = new DateTimeProviderContext(DateTime.Now);
+        IEnumerable<DateTime> SelectedDays = [];
+        string[] RANGE = ["2022-06-15", "2022-06-16", "2022-06-17", "2022-06-18"];
+        string OUTSIDE_DAY = "2022-06-19";
+
+        // Arrange
+        var calendar = Render(@<FluentCalendar TValue="DateTime" PickerMonth="@System.DateTime.Parse(RANGE[0])" SelectMode="CalendarSelectMode.Range"
+        @bind-SelectedDates="@SelectedDays" />);
+
+        // Act: select the first and last days of the range
+        calendar.Find($"div[value='{RANGE[0]}']").Click();
+        calendar.Find($"div[value='{RANGE[^1]}']").Click();
+
+        // Assert
+        foreach (var value in RANGE)
+        {
+            Assert.Equal("true", calendar.Find($"div[value='{value}']").GetAttribute("aria-pressed"));
+        }
+
+        Assert.False(calendar.Find($"div[value='{OUTSIDE_DAY}']").HasAttribute("aria-pressed"));
+
+        // Act: click a day inside the range to reset the selection
+        calendar.Find($"div[value='{RANGE[2]}']").Click();
+
+        // Assert
+        Assert.Empty(SelectedDays);
+        Assert.Empty(calendar.FindAll("div[part='day'][aria-pressed]"));
     }
 
     [Fact]
@@ -1204,6 +1440,24 @@ value=""2022-02-20"">20</div>");
 
         // Assert - Value should be updated to the new selected date
         Assert.Equal(targetValue, actualValue);
+    }
+
+    [Fact]
+    public void FluentCalendar_MouseOverDisabledDay_DoesNotStartSelection()
+    {
+        using var context = new DateTimeProviderContext(new DateTime(2024, 7, 15));
+        var pickerMonth = new DateTime(2024, 7, 1);
+
+        var cut = Render<FluentCalendar<DateTime>>(
+            @<FluentCalendar TValue="DateTime"
+                             PickerMonth="@pickerMonth"
+                             DisabledDateFunc="@(date => date.Day == 15)"
+                             SelectMode="CalendarSelectMode.Range" />);
+
+        var disabledDay = cut.Find(".day[disabled]");
+        disabledDay.TriggerEvent("onmouseover", new MouseEventArgs());
+
+        Assert.DoesNotContain("multi-day-over", disabledDay.GetAttribute("class"));
     }
 
     #endregion

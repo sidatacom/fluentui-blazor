@@ -11,11 +11,13 @@ Write-Host "👉 Configuration setup..." -ForegroundColor Cyan
 Write-Host ""
 
 # Ask for .NET version
-$dotnetVersionChoice = Read-Host "❓ Which .NET version do you want to use? (9 for net9.0, 10 for net10.0) [default: 10]"
+$dotnetVersionChoice = Read-Host "❓ Which .NET version do you want to use? (9 for net9.0, 10 for net10.0, 11 for net11.0) [default: 11]"
 if ($dotnetVersionChoice -eq "9") {
     $NetVersion = "net9.0"
-} elseif ($dotnetVersionChoice -eq "" -or $dotnetVersionChoice -eq "10") {
+} elseif ($dotnetVersionChoice -eq "10") {
     $NetVersion = "net10.0"
+} elseif ($dotnetVersionChoice -eq "" -or $dotnetVersionChoice -eq "11") {
+    $NetVersion = "net11.0"
 } else {
     Write-Host "⛔ Invalid choice." -ForegroundColor Red
     exit 1
@@ -168,6 +170,13 @@ if ($fullBuild) {
     # Generate API documentation file
     Write-Host "👉 Generating API documentation..." -ForegroundColor Yellow
     dotnet run -c Release --project ".\examples\Tools\FluentUI.Demo.DocApiGen\FluentUI.Demo.DocApiGen.csproj" --xml "$coreOutput/Microsoft.FluentUI.AspNetCore.Components.xml" --dll "$coreOutput/Microsoft.FluentUI.AspNetCore.Components.dll" --output "$RootDir/examples/Demo/FluentUI.Demo.Client/wwwroot/api-comments.json" --format json -f $NetVersion
+
+    $chartsOutput = "$RootDir/src/Charts/bin/Release/$NetVersion"
+
+    # Generate Charts documentation file
+    Write-Host "👉 Generating Charts documentation..." -ForegroundColor Yellow
+    dotnet run -c Release --project ".\examples\Tools\FluentUI.Demo.DocApiGen\FluentUI.Demo.DocApiGen.csproj" --xml "$chartsOutput/Microsoft.FluentUI.AspNetCore.Components.Charts.xml" --dll "$chartsOutput/Microsoft.FluentUI.AspNetCore.Components.Charts.dll" --output "$RootDir/examples/Demo/FluentUI.Demo.Client/wwwroot/chart-comments.json" --format json -f $NetVersion
+
 
     # Generate MCP documentation file
     Write-Host "👉 Generating MCP documentation..." -ForegroundColor Yellow

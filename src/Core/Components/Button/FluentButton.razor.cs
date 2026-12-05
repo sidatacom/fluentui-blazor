@@ -5,15 +5,19 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.FluentUI.AspNetCore.Components.Utilities;
 
 namespace Microsoft.FluentUI.AspNetCore.Components;
 
 /// <summary>
 /// The FluentButton component allows users to commit a change or trigger an action via a single click or tap and
-/// is often found inside forms, dialogs, drawers (panels) and/or pages.
+/// is often found inside forms, dialogs, drawers (panels) or pages.
 /// </summary>
-public partial class FluentButton : FluentComponentBase, ITooltipComponent
+public partial class FluentButton : FluentComponentBase, ITooltipComponent, IFluentComponentElementBase, IFluentComponentAutofocus
 {
+    /// <inheritdoc cref="IFluentComponentElementBase.Element" />
+    public ElementReference Element { get; set; }
+
     /// <summary />
     public FluentButton(LibraryConfiguration configuration) : base(configuration) { }
 
@@ -32,14 +36,12 @@ public partial class FluentButton : FluentComponentBase, ITooltipComponent
     protected virtual string? StyleValue => DefaultStyleBuilder
         .AddStyle("background-color", BackgroundColor, when: () => !string.IsNullOrEmpty(BackgroundColor))
         .AddStyle("color", Color, when: () => !string.IsNullOrEmpty(Color))
-        .AddStyle("opacity", "0.3", when: () => Disabled && (!string.IsNullOrEmpty(BackgroundColor) || !string.IsNullOrEmpty(Color)))
+        .AddStyle("opacity", "0.3", when: () => (Disabled || DisabledFocusable) && (!string.IsNullOrEmpty(BackgroundColor) || !string.IsNullOrEmpty(Color)))
         .Build();
 
-    /// <summary>
-    /// Gets or sets whether the button should be focused when the page is loaded.
-    /// </summary>
+    /// <inheritdoc cref="IFluentComponentAutofocus.Autofocus" />
     [Parameter]
-    public bool AutoFocus { get; set; } = false;
+    public bool Autofocus { get; set; } = false;
 
     /// <summary>
     /// Gets or sets the id of a form to associate the element to.
@@ -225,8 +227,20 @@ public partial class FluentButton : FluentComponentBase, ITooltipComponent
     }
 
     /// <summary />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await this.ApplyAutofocusAsync(firstRender);
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    /// <summary />
     protected override void OnParametersSet()
     {
+        if (Autofocus && string.IsNullOrWhiteSpace(Id))
+        {
+            Id = Identifier.NewId();
+        }
+
         if (this is FluentToggleButton && Loading is true)
         {
             throw new ArgumentException("FluentToggleButton does not support Loading");
@@ -243,7 +257,7 @@ public partial class FluentButton : FluentComponentBase, ITooltipComponent
     /// <summary />
     protected async Task OnClickHandlerAsync(MouseEventArgs e)
     {
-        if (!Disabled && OnClick.HasDelegate)
+        if (!Disabled && !DisabledFocusable && !Loading && OnClick.HasDelegate)
         {
             await OnClick.InvokeAsync(e);
         }
@@ -260,6 +274,9 @@ public partial class FluentButton : FluentComponentBase, ITooltipComponent
         Disabled = disabled;
         StateHasChanged();
     }
+
+    /// <inheritdoc cref="IFluentComponentAutofocus.FocusAsync(bool)"/>
+    public Task FocusAsync(bool preventScroll = false) => this.FocusElementAsync(preventScroll);
 
     /// <summary />
     private static string RingStyle(Icon icon)

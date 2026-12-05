@@ -221,6 +221,9 @@ Setting `<FluentDialogBody FixedHeaderFooter="true">` changes the layout so that
  - The **header** and the **footer** (`ActionTemplate`) stay pinned at the top/bottom.
  - Only the **content** (`ChildContent`) scrolls when it overflows.
 
+Centered dialogs size to their content by default. To set a fixed height while keeping the footer at the bottom,
+use `DialogOptions.Height`, `DialogOptions.Style`, or `<FluentDialog Style="height: 400px;">`.
+
 **When to use it**
 
  - The dialog/drawer content may exceed the available height (long forms, lists, logs, terms of service, etc.).
@@ -298,6 +301,7 @@ And you can check if the dialog box was closed by clicking on the **OK** or **Ca
 > But the `CloseAsync` method can pass a"Canceled" result object to the parent component.
 > `await DialogInstance.CloseAsync(DialogResult.Cancel("You clicked on the Cancel button"));`
 
+
 ## Without the DialogService
 
 You can also use the `FluentDialogBody` component directly in your component, without using the `DialogService` and the `FluentDialog` component.
@@ -315,6 +319,10 @@ You can also use the `FluentDialogBody` component directly in your component, wi
 ## API FluentDialog
 
 {{ API Type=FluentDialog }}
+
+## API DialogInstance
+
+{{ API Type=DialogInstance }}
 
 ## Options
 

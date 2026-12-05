@@ -3,7 +3,6 @@
 // ------------------------------------------------------------------------
 
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.FluentUI.AspNetCore.Components.Localization;
@@ -199,7 +198,11 @@ public partial class FluentInputFile : FluentComponentBase, IAsyncDisposable, II
     /// <returns></returns>
     public async Task ShowFilesDialogAsync()
     {
-        await JSModule.ImportJavaScriptModuleAsync(JAVASCRIPT_FILE);
+        if (!await JSModule.TryImportJavaScriptModuleAsync(JAVASCRIPT_FILE))
+        {
+            return;
+        }
+
         await JSModule.ObjectReference.InvokeVoidAsync("Microsoft.FluentUI.Blazor.InputFile.RaiseFluentInputFile", Id);
     }
 
@@ -209,7 +212,11 @@ public partial class FluentInputFile : FluentComponentBase, IAsyncDisposable, II
         if (firstRender)
         {
             // Import the JavaScript module
-            await JSModule.ImportJavaScriptModuleAsync(JAVASCRIPT_FILE);
+            if (!await JSModule.TryImportJavaScriptModuleAsync(JAVASCRIPT_FILE))
+            {
+                return;
+            }
+
             _containerInstance = await JSModule.ObjectReference.InvokeAsync<IJSObjectReference>("Microsoft.FluentUI.Blazor.InputFile.InitializeFileDropZone", _containerElement, _inputFile?.Element);
         }
 
@@ -278,7 +285,7 @@ public partial class FluentInputFile : FluentComponentBase, IAsyncDisposable, II
             }
 
             // Progress
-            var title = string.Format(CultureInfo.InvariantCulture, Localizer[LanguageResource.FluentInputFile_LoadingInProgress], fileNumber + 1, allFiles.Count, file.Name)
+            var title = Localizer[LanguageResource.FluentInputFile_LoadingInProgress, fileNumber + 1, allFiles.Count, file.Name]
                      ?? string.Empty;
             fileDetails.ProgressTitle = title;
 

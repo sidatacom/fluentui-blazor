@@ -1,4 +1,4 @@
-﻿@using Xunit;
+@using Xunit;
 @inherits FluentUITestContext
 
 @code
@@ -76,7 +76,7 @@
     }
 
     [Fact]
-    public async Task FluentTabs_UserSelection_DoesNotRewriteActiveId()
+    public async Task FluentTabs_UserSelection_SynchronizesActiveId()
     {
         string? activeTabId = "tab1";
 
@@ -96,7 +96,62 @@
 
         // Assert
         Assert.Equal("tab2", activeTabId);
-        Assert.Equal("tab1", tabList.GetAttribute("activeid"));
+        Assert.Equal("tab2", tabList.GetAttribute("activeid"));
+    }
+
+    [Theory]
+    [InlineData(true, "tab2", 0)]
+    [InlineData(false, "tab1", 1)]
+    public async Task FluentTabs_TabChange_ObsoleteAttributeEcho_PreservesRequestedSelection(
+        bool isAttributeSynchronized, string expectedActiveId, int expectedChanges)
+    {
+        var changedIds = new List<string?>();
+        var changedTabs = new List<FluentTab?>();
+        var cut = Render(@<FluentTabs Id="MyTabs" ActiveTabId="tab2"
+                                    ActiveTabIdChanged="@(id => changedIds.Add(id))"
+                                    ActiveTabChanged="@(tab => changedTabs.Add(tab))">
+            <FluentTab Id="tab1" Header="Chat" />
+            <FluentTab Id="tab2" Header="Files" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>().Instance;
+        changedIds.Clear();
+        changedTabs.Clear();
+
+        await cut.Find("fluent-tablist").TriggerEventAsync("ontabchange", new TabChangeEventArgs
+        {
+            Id = "MyTabs-tablist",
+            ActiveId = "tab1",
+            IsAttributeSynchronized = isAttributeSynchronized,
+        });
+
+        Assert.Equal(expectedActiveId, tabs.ActiveTabId);
+        Assert.Equal(expectedActiveId, tabs.ActiveTab?.Id);
+        Assert.Equal(expectedActiveId, cut.Find("fluent-tablist").GetAttribute("activeid"));
+        Assert.Equal(expectedChanges, changedIds.Count);
+        Assert.Equal(expectedChanges, changedTabs.Count);
+    }
+
+    [Fact]
+    public async Task FluentTabs_TabChange_CurrentAttributeEcho_SynchronizesActiveTab()
+    {
+        FluentTab? changedTab = null;
+        var cut = Render(@<FluentTabs Id="MyTabs" ActiveTabId="tab1" ActiveTabChanged="@(tab => changedTab = tab)">
+            <FluentTab Id="tab1" Header="Chat" />
+            <FluentTab Id="tab2" Header="Files" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>();
+        tabs.Render(parameters => parameters.Add(component => component.ActiveTabId, "tab2"));
+
+        await cut.Find("fluent-tablist").TriggerEventAsync("ontabchange", new TabChangeEventArgs
+        {
+            Id = "MyTabs-tablist",
+            ActiveId = "tab2",
+            IsAttributeSynchronized = true,
+        });
+
+        Assert.Equal("tab2", tabs.Instance.ActiveTabId);
+        Assert.Same(cut.FindComponents<FluentTab>()[1].Instance, tabs.Instance.ActiveTab);
+        Assert.Same(tabs.Instance.ActiveTab, changedTab);
     }
 
     [Fact]
@@ -123,6 +178,33 @@
 
         // Assert
         Assert.Equal("tab3", tabList.GetAttribute("activeid"));
+    }
+
+    [Fact]
+    public async Task FluentTabs_ParameterSelection_ReappliesPreviousValueAfterUserSelection()
+    {
+        string? activeTabId = "tab1";
+
+        // Arrange
+        var cut = Render(@<FluentTabs Id="MyTabsId" @bind-ActiveTabId="@activeTabId">
+            <FluentTab Id="tab1" Header="Chat" />
+            <FluentTab Id="tab2" Header="Files" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>();
+        var tabList = cut.Find("fluent-tablist");
+        tabs.Render(parameters => parameters.Add(component => component.ActiveTabId, "tab2"));
+        tabList.SetAttribute("activeid", "tab1");
+        await tabList.TriggerEventAsync("ontabchange", new TabChangeEventArgs
+        {
+            Id = "MyTabsId-tablist",
+            ActiveId = "tab1",
+        });
+
+        // Act
+        tabs.Render(parameters => parameters.Add(component => component.ActiveTabId, "tab2"));
+
+        // Assert
+        Assert.Equal("tab2", tabList.GetAttribute("activeid"));
     }
 
     [Theory]
@@ -161,14 +243,14 @@
         </FluentTabs>);
         var tabs = cut.FindComponent<FluentTabs>().Instance;
         var refreshCount = JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh");
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow");
 
         // Act
         await tabs.SelectTabAsync("tab1");
 
         // Assert
         Assert.Equal(refreshCount, JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh"));
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow"));
     }
 
     [Theory]
@@ -464,7 +546,7 @@
         await cut.Find("fluent-tablist").TriggerEventAsync("onoverflowchange", new OverflowChangedEventArgs
         {
             Id = eventId,
-            Items = [new OverflowChangedItem { Id = "tab1", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab1" }],
         });
 
         // Assert
@@ -487,11 +569,10 @@
             Id = "MyTabs-tablist",
             Items =
             [
-                new OverflowChangedItem { Id = "tab2", Overflow = true },
-                new OverflowChangedItem { Id = "tab1", Overflow = true },
-                new OverflowChangedItem { Id = "unknown", Overflow = true },
-                new OverflowChangedItem { Id = "", Overflow = true },
-                new OverflowChangedItem { Id = "tab1", Overflow = false },
+                new OverflowChangedItem { Id = "tab2" },
+                new OverflowChangedItem { Id = "tab1" },
+                new OverflowChangedItem { Id = "unknown" },
+                new OverflowChangedItem { Id = "" },
             ],
         });
 
@@ -512,7 +593,7 @@
         var args = new OverflowChangedEventArgs
         {
             Id = "MyTabs-tablist",
-            Items = [new OverflowChangedItem { Id = "tab1", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab1" }],
         };
         await tabList.TriggerEventAsync("onoverflowchange", args);
         var overflowTabs = cut.FindComponent<FluentTabs>().Instance.OverflowTabs;
@@ -535,7 +616,7 @@
         await tabList.TriggerEventAsync("onoverflowchange", new OverflowChangedEventArgs
         {
             Id = "MyTabs-tablist",
-            Items = [new OverflowChangedItem { Id = "tab1", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab1" }],
         });
 
         // Act
@@ -563,7 +644,7 @@
         await cut.Find("fluent-tablist").TriggerEventAsync("onoverflowchange", new OverflowChangedEventArgs
         {
             Id = "MyTabs-tablist",
-            Items = [new OverflowChangedItem { Id = "tab1", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab1" }],
         });
 
         // Assert
@@ -587,10 +668,10 @@
         await cut.Find("fluent-tablist").TriggerEventAsync("onoverflowchange", new OverflowChangedEventArgs
         {
             Id = "MyTabs-tablist",
-            Items = [new OverflowChangedItem { Id = "tab2", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab2" }],
         });
         var refreshCount = JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh");
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow");
         var menuItem = cut.Find("fluent-menu-item");
 
         // Act
@@ -600,7 +681,7 @@
         Assert.Equal("tab2", activeTabId);
         Assert.Equal("tab2", activeTab?.Id);
         Assert.Equal(refreshCount + 1, JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh"));
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow"));
     }
 
     [Fact]
@@ -611,14 +692,14 @@
             <FluentTab Id="tab1" Header="Chat" />
         </FluentTabs>);
         var refreshCount = JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh");
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow");
 
         // Act
         await cut.FindComponent<FluentTabs>().Instance.RefreshOverflowAsync();
 
         // Assert
         Assert.Equal(refreshCount + 1, JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh"));
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow"));
     }
 
     [Fact]
@@ -636,7 +717,7 @@
         tabs.Render(parameters => parameters.Add(component => component.Overflow, true));
 
         // Assert
-        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Overflow.Refresh");
+        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow");
     }
 
     [Fact]
@@ -647,14 +728,14 @@
             <FluentTab Id="tab1" Header="Chat" />
         </FluentTabs>);
         var refreshCount = JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh");
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow");
 
         // Act
         await cut.FindComponent<FluentTabs>().Instance.RefreshOverflowAsync();
 
         // Assert
         Assert.Equal(refreshCount, JSInterop.Invocations.Count(invocation =>
-            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Overflow.Refresh"));
+            invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Tabs.RefreshOverflow"));
     }
 
     [Fact]
@@ -667,7 +748,7 @@
         await cut.Find("fluent-tablist").TriggerEventAsync("onoverflowchange", new OverflowChangedEventArgs
         {
             Id = "MyTabs-tablist",
-            Items = [new OverflowChangedItem { Id = "tab1", Overflow = true }],
+            Items = [new OverflowChangedItem { Id = "tab1" }],
         });
         var tabs = cut.FindComponent<FluentTabs>();
 
@@ -676,7 +757,7 @@
 
         // Assert
         Assert.Empty(tabs.Instance.OverflowTabs);
-        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Overflow.Dispose");
+        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Tabs.DisposeOverflow");
         JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Tabs.ObserveTabsChanged", 2);
     }
 
@@ -693,7 +774,7 @@
         await tabs.DisposeAsync();
 
         // Assert
-        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Overflow.Dispose");
+        JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Tabs.DisposeOverflow");
         JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Components.Tabs.Dispose");
     }
 
@@ -826,6 +907,70 @@
         // Assert
         Assert.Equal("tab1", tabs.ActiveTabId);
         Assert.Equal("tab1", tabs.ActiveTab?.Id);
+    }
+
+    [Theory]
+    [InlineData("tab1")]
+    [InlineData("tab2")]
+    public async Task FluentTabs_RemoveTabAsync_InactiveTab_PreservesSelection(string removedId)
+    {
+        var changedIds = new List<string?>();
+        var changedTabs = new List<FluentTab?>();
+        var cut = Render(@<FluentTabs ActiveTabId="tab3"
+                                    ActiveTabIdChanged="@(id => changedIds.Add(id))"
+                                    ActiveTabChanged="@(tab => changedTabs.Add(tab))">
+            <FluentTab Id="tab1" Header="Chat" />
+            <FluentTab Id="tab2" Header="Files" />
+            <FluentTab Id="tab3" Header="Settings" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>().Instance;
+        var removedTab = cut.FindComponents<FluentTab>().Single(tab => tab.Instance.Id == removedId).Instance;
+        var activeTab = tabs.ActiveTab;
+        changedIds.Clear();
+        changedTabs.Clear();
+
+        var count = await tabs.RemoveTabAsync(removedTab);
+
+        Assert.Equal(2, count);
+        Assert.Equal("tab3", tabs.ActiveTabId);
+        Assert.Same(activeTab, tabs.ActiveTab);
+        Assert.Equal("tab3", cut.Find("fluent-tablist").GetAttribute("activeid"));
+        Assert.Empty(changedIds);
+        Assert.Empty(changedTabs);
+    }
+
+    [Fact]
+    public async Task FluentTabs_RemoveTabAsync_StaleActiveTabReference_PreservesRequestedSelection()
+    {
+        var cut = Render(@<FluentTabs ActiveTabId="tab1">
+            <FluentTab Id="tab1" Header="Chat" />
+            <FluentTab Id="tab2" Header="Files" />
+            <FluentTab Id="tab3" Header="Settings" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>();
+        var previousTab = tabs.Instance.ActiveTab;
+        tabs.Render(parameters => parameters.Add(component => component.ActiveTabId, "tab3"));
+
+        await tabs.Instance.RemoveTabAsync(previousTab);
+
+        Assert.Equal("tab3", tabs.Instance.ActiveTabId);
+        Assert.Equal("tab3", cut.Find("fluent-tablist").GetAttribute("activeid"));
+    }
+
+    [Fact]
+    public async Task FluentTabs_RemoveTabAsync_LastTab_ClearsSelection()
+    {
+        var cut = Render(@<FluentTabs ActiveTabId="tab1">
+            <FluentTab Id="tab1" Header="Chat" />
+        </FluentTabs>);
+        var tabs = cut.FindComponent<FluentTabs>().Instance;
+
+        var count = await tabs.RemoveTabAsync(cut.FindComponent<FluentTab>().Instance);
+
+        Assert.Equal(0, count);
+        Assert.Null(tabs.ActiveTabId);
+        Assert.Null(tabs.ActiveTab);
+        Assert.Null(cut.Find("fluent-tablist").GetAttribute("activeid"));
     }
 
     [Fact]

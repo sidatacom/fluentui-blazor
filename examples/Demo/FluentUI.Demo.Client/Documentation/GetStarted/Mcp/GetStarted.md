@@ -1,4 +1,4 @@
- ---
+---
 title: Get Started
 order: 0005.02
 category: 10|Get Started
@@ -28,10 +28,6 @@ The easiest way to install is via the .NET tool:
 
 ```bash
 dotnet tool install -g Microsoft.FluentUI.AspNetCore.McpServer
-```
-
-```bash
-dotnet tool install -g Microsoft.FluentUI.AspNetCore.McpServer --prerelease
 ```
 
 See [How to Install](/Mcp/Installation) for alternative installation methods.

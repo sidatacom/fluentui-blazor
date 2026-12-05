@@ -19,6 +19,11 @@ By default, **FluentTimePicker** displays a list of **predefined** times, rangin
 You can customize these parameters to fit your requirements.  
 If you want the user to be able **to enter any time** (any hour or any minute), you must enable the mode `RenderStyle="Native"`.
 
+In FluentUI mode, typed text is matched against the displayed options, not parsed as an arbitrary time.
+For example, with an `en-US` short time pattern, enter `9:30 AM` rather than `09:30:00`.
+Committing unmatched text clears a nullable bound value. Use native mode to enter a time
+without matching the dropdown's display text.
+
 ## Default
 
 The TimePicker allows users to select a time value: `<FluentTimePicker @bind-Value="@SelectedValue" />`
@@ -52,8 +57,11 @@ The `Native` rendering style uses the default browser styles.
 This mode is useful when you want to use a very simple TimePicker with a **mobile device**.
 In this case, the mobile picker will be used. This could be useful to use the native Android or iOS date picker.
 
-> [!WARNING] This mode is very limited in features and does not support the UI customization.
-> The following parameters are ignored: `Culture`, `StartHour`, `EndHour`, `Increment`,`DisabledTimeFunc`.
+> [!WARNING] This mode is limited in features and does not support the UI customization.
+> The following parameters are ignored: `Culture`, `DisabledTimeFunc`.
+
+The browser and operating system determine the native picker's displayed time format (12-hour or 24-hour).
+Its underlying HTML value uses `HH:mm`, or `HH:mm:ss` when seconds are nonzero.
 
 {{ TimePickerRendering }}
 

@@ -10,13 +10,9 @@ icon: SettingsCogMultiple
 
 Getting started with **Fluent UI Blazor** for faster and easier .NET web development.
 
-## Online Playground
-
-TODO
-
 ## Using Templates
 
-After installing the `Microsoft/FluentUI.AspNetCore.Templates` package (available starting with RC4) you'll have 4 standard templates available in a ready-to-run Fluent UI version.
+After installing the `Microsoft.FluentUI.AspNetCore.Templates` package you'll have 4 standard templates available in a ready-to-run Fluent UI version.
 
 Templates added:
 
@@ -26,6 +22,16 @@ Templates added:
 - Fluent .NET MAUI Blazor Hybrid and Web App
 
 The templates are all 100% code copies of the original templates. We just used the Fluent Razor components to build the UI with.
+
+## AI-Assisted Setup
+
+Download [setup-fluentui-blazor.prompt.md](https://github.com/microsoft/fluentui-blazor/blob/dev/.github/prompts/setup-fluentui-blazor.prompt.md) into your project's `.github/prompts` folder.
+Run it with GitHub Copilot to set up Fluent UI Blazor:
+
+- **VS Code**: open the file and click the play button in the editor title area. [Official guide](https://code.visualstudio.com/docs/agent-customization/prompt-files#_use-a-prompt-file-in-chat).
+- **Visual Studio 2026**: type `/setup-fluentui-blazor` in Copilot Chat and send the prompt. [Official guide](https://learn.microsoft.com/en-us/visualstudio/ide/copilot-chat-context?view=visualstudio#invoke-custom-prompts-with-slash-commands).
+
+Watch a [Video](https://youtu.be/D5McAEX8DoI) example.
 
 ## Manual Installation
 
@@ -37,16 +43,16 @@ follow these steps to integrate **Fluent UI Blazor**.
 Use the NuGet Package Manager or run the following command in your terminal:
 
 ```bash
-dotnet add package Microsoft.FluentUI.AspNetCore.Components --prerelease
+dotnet add package Microsoft.FluentUI.AspNetCore.Components
 ```
 
 ```bash
 dotnet add package Microsoft.FluentUI.AspNetCore.Components.Icons
 ```
 
-**Note** With the pre-release version, make sure you don't have the configuration `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` in your csproj file.
+**Note** With pre-release versions, make sure you don't have the configuration `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` in your csproj file.
 
-> [!NOTE] If you'd like to take advantage of the daily updates, please follow [these steps](https://github.com/microsoft/fluentui-blazor/blob/dev-v5/docs/using-latest-daily.md).
+> [!NOTE] If you'd like to take advantage of the daily updates, please follow [these steps](https://github.com/microsoft/fluentui-blazor/blob/dev/docs/using-latest-daily.md).
 > Be aware, however, that this is at your own risk: daily builds may introduce new bugs or breaking changes while you are working.
 
 ### 2. Add Imports

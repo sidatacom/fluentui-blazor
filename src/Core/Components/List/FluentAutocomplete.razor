@@ -31,11 +31,9 @@
                          Margin="@Margin"
                          Padding="@Padding"
                          Required="@Required"
-                         Message="@Message"
-                         MessageTemplate="@MessageTemplate"
-                         MessageCondition="@MessageCondition"
-                         MessageIcon="@MessageIcon"
-                         MessageState="@MessageState"
+                         FieldStartTemplate="@FieldStartTemplate"
+                         FieldEndTemplate="@FieldEndTemplate"
+                         LabelInfo="@LabelInfo"
                          Placeholder="@(_internalSelectedItems.Any() ? null : Placeholder)"
                          Size="@Size"
                          Style="@StyleValue"
@@ -45,9 +43,9 @@
                          Width="@Width"
                          AutoComplete="off"
                          Tooltip="@Tooltip"
-                         @attributes="AdditionalAttributes"
+                         @attributes="TextInputAttributes"
                          @onkeydown="@OnTextInputKeyDownAsync"
-                         @onclick="@(e => DisplayFilteredOptionsAsync(showWhenInputIsEmpty: true))"
+                         @onclick="@OnTextInputClickAsync"
                          @bind-Value="@_textInput"
                          @bind-Value:after="@DisplayFilteredOptionsAsync">
             @* Selected items *@
@@ -55,8 +53,8 @@
                 @if (Multiple)
                 {
                     <div style="@($"{(string.IsNullOrEmpty(MaxAutoHeight) ? null : $"max-height: {MaxAutoHeight};")}")">
-                        @* Show selected items as badges with an "x" button to remove them. 
-                           This is shown when the listbox is closed, when it's open the selected items are highlighted 
+                        @* Show selected items as badges with an "x" button to remove them.
+                           This is shown when the listbox is closed, when it's open the selected items are highlighted
                            in the listbox and we don't show the badges in the input. *@
                         @if (_internalSelectedItems is not null)
                         {
@@ -70,6 +68,7 @@
                                         <span>@GetOptionText(item)</span>
                                         <FluentIcon Value="@BadgeCloseIcon"
                                                     Focusable="true"
+                                                    aria-label="@Localizer[Localization.LanguageResource.AutoComplete_RemoveSelectedItem, GetOptionText(item) ?? string.Empty]"
                                                     OnClick="@(e => RemoveSelectedItemAsync(item))"
                                                     OnClickStopPropagation="true"
                                                     Width="12px" />
@@ -119,7 +118,7 @@
                     {
                         if (_internalSelectedItems.Any())
                         {
-                            <FluentIcon Value="@IconDismiss" 
+                            <FluentIcon Value="@IconDismiss"
                                         Focusable="true"
                                         @onfocus="@(e => _isOpen = false)"
                                         OnClick="@ClearSelectionAsync"
@@ -127,9 +126,10 @@
                         }
                         else
                         {
-                            <FluentIcon Value="@IconSearch" 
+                            <FluentIcon Value="@IconSearch"
                                         Focusable="true"
                                         @onfocus="@(e => _isOpen = false)"
+                                        OnKeyDownStopPropagation="true"
                                         OnClick="@SwitchOptionsPopupAsync"
                                         OnClickStopPropagation="true" />
                         }
@@ -143,7 +143,16 @@
 
             @if (IsReachedMaxItems)
             {
-                @MaximumSelectedOptionsMessage
+                @if (MaximumSelectedOptionsMessage is not null)
+                {
+                    @MaximumSelectedOptionsMessage
+                }
+                else
+                {
+                    <FluentText>
+                        @Localizer[Localization.LanguageResource.AutoComplete_MaximumSelectedOptionsMessage, MaximumSelectedOptions.GetValueOrDefault()]
+                    </FluentText>
+                }
             }
             else
             {
@@ -161,11 +170,13 @@
                     @if (_internalFilteredItems.Count > 0 && !IsReachedMaxItems)
                     {
                         @* The listbox is always in multiple selection mode, because the Listbox with Multiple=false does not support the items changes correctly *@
-                        <FluentListbox auto-complete="true"                           
+                        <FluentListbox auto-complete="true"
                                        TValue="TValue"
                                        TOption="TOption"
                                        Appearance="@Appearance"
-                                       @onclick="@(e => _textInput = string.Empty)"
+                                       ReadOnly="@ReadOnly"
+                                       Disabled="@Disabled"
+                                       @onclick="@ClearInputText"
                                        Multiple="true"
                                        OptionText="@OptionText"
                                        OptionValue="@OptionValue"

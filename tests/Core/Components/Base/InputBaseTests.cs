@@ -31,20 +31,7 @@ public class InputBaseTests : Bunit.BunitContext
     /// <summary>
     /// List of customized actions to initialize the component with a specific type.
     /// </summary>
-    private static readonly Dictionary<Type, Func<Type, Type>> ComponentInitializer = new()
-    {
-        // { typeof(FluentIcon<>), type => type.MakeGenericType(typeof(Samples.Icons.Samples.Info)) }
-        { typeof(FluentSelect<,>), type => type.MakeGenericType(typeof(string), typeof(string)) },
-        { typeof(FluentCombobox<,>), type => type.MakeGenericType(typeof(string), typeof(string)) },
-        { typeof(FluentListbox<,>), type => type.MakeGenericType(typeof(string), typeof(string)) },
-        { typeof(FluentAutocomplete<,>), type => type.MakeGenericType(typeof(string), typeof(string)) },
-        { typeof(FluentSlider<>), type => type.MakeGenericType(typeof(int)) },
-        { typeof(FluentRadioGroup<>), type => type.MakeGenericType(typeof(string)) },
-        { typeof(FluentCalendar<>), type => type.MakeGenericType(typeof(DateTime)) },
-        { typeof(FluentDatePicker<>), type => type.MakeGenericType(typeof(DateTime)) },
-        { typeof(FluentTimePicker<>), type => type.MakeGenericType(typeof(DateTime)) },
-        { typeof(FluentNumberInput<>), type => type.MakeGenericType(typeof(int)) },
-    };
+    private static readonly Dictionary<Type, Func<Type, Type>> ComponentInitializer = BaseHelpers.ComponentInitializer;
 
     /// <summary />
     public InputBaseTests(ITestOutputHelper testOutputHelper)
@@ -147,6 +134,19 @@ public class InputBaseTests : Bunit.BunitContext
         }
 
         Assert.True(errors.Length == 0, errors.ToString());
+    }
+
+    [Fact]
+    public void InputBase_AriaLabel_IncludesRequiredIndicator()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var cut = Render<FluentTextInput>(parameters => parameters
+            .Add(p => p.AriaLabel, "Account name")
+            .Add(p => p.Required, true));
+
+        var invocation = JSInterop.VerifyInvoke("Microsoft.FluentUI.Blazor.Utilities.Attributes.copyToShadow");
+        Assert.Equal("Account name, Required", invocation.Arguments[3]);
     }
 
     private static (bool Before, bool After) VerifyLostFocus(IRenderedComponent<DynamicComponent> component)

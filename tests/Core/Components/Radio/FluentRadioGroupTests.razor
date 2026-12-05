@@ -126,6 +126,19 @@
         }
     }
 
+    [Fact]
+    public void FluentRadioGroup_Required_EmptyFocusOut_ShowsDefaultRequiredMessage()
+    {
+        var cut = Render(@<FluentRadioGroup TValue="string" Required="true">
+            <FluentRadio Value="@("option1")" Label="Option 1" />
+            <FluentRadio Value="@("option2")" Label="Option 2" />
+        </FluentRadioGroup>);
+
+        cut.Find("fluent-radio-group").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("This field is required", cut.Markup);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -214,6 +227,34 @@
     }
 
     [Fact]
+    public async Task FluentRadioGroup_ReadOnly_DoesNotChangeValue()
+    {
+        // Arrange
+        var selectedValue = "option1";
+        var cut = Render(
+            @<FluentRadioGroup TValue="string" ReadOnly="true" @bind-Value="@selectedValue">
+                <FluentRadio Id="MyOption1" Value="@("option1")" Label="Option 1" />
+                <FluentRadio Id="MyOption2" Value="@("option2")" Label="Option 2" />
+            </FluentRadioGroup>);
+
+        // Act
+        await cut.FindComponent<FluentRadioGroup<string>>().Instance.RadioChangeHandlerAsync(new RadioEventArgs
+        {
+            Id = "MyOption2",
+            Value = "option2"
+        });
+
+        // Assert
+        Assert.Equal("option1", selectedValue);
+        Assert.Equal("true", cut.Find("fluent-radio-group").GetAttribute("aria-readonly"));
+        Assert.All(cut.FindAll("fluent-radio"), radio =>
+        {
+            Assert.Equal("-1", radio.GetAttribute("tabindex"));
+            Assert.False(radio.HasAttribute("aria-readonly"));
+        });
+    }
+
+    [Fact]
     public async Task FluentRadioGroup_RadioChange_MarksFieldModified_AndUpdatesValidationState()
     {
         // Arrange
@@ -286,10 +327,12 @@
     public void FluentRadioGroup_AddRadio_NullId()
     {
         // Arrange & Act
-        var cut = Render(@<FluentRadioGroup TValue="string" />);
+        var cut = Render(@<FluentRadioGroup TValue="string">
+            <FluentRadio Id="@null" />
+        </FluentRadioGroup>);
 
         // Act
-        var result = cut.FindComponent<FluentRadioGroup<string>>().Instance.AddRadio(new FluentRadio<string>(id: null));
+        var result = cut.FindComponent<FluentRadioGroup<string>>().Instance.AddRadio(cut.FindComponent<FluentRadio<string>>().Instance);
 
         // Assert
         Assert.Null(result);
@@ -299,10 +342,12 @@
     public void FluentRadioGroup_RemoveRadio_NullId()
     {
         // Arrange & Act
-        var cut = Render(@<FluentRadioGroup TValue="string" />);
+        var cut = Render(@<FluentRadioGroup TValue="string">
+            <FluentRadio Id="@null" />
+        </FluentRadioGroup>);
 
         // Act
-        var result = cut.FindComponent<FluentRadioGroup<string>>().Instance.RemoveRadio(new FluentRadio<string>(id: null));
+        var result = cut.FindComponent<FluentRadioGroup<string>>().Instance.RemoveRadio(cut.FindComponent<FluentRadio<string>>().Instance);
 
         // Assert
         Assert.Null(result);

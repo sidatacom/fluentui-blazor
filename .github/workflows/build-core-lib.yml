@@ -9,7 +9,7 @@ on:
 
   push:
     branches:
-      - dev-v5
+      - dev
     paths-ignore:
       - '**/*.gitignore'
       - '**/*.gitattributes'
@@ -17,7 +17,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
     branches:
-      - dev-v5
+      - dev
     paths-ignore:
       - '**/*.gitignore'
       - '**/*.gitattributes'
@@ -50,24 +50,25 @@ jobs:
 
     steps:
      - name: Checkout source
-       uses: actions/checkout@v4
+       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
      - name: Setup .NET 9.0
-       uses: actions/setup-dotnet@v4
+       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
        with:
-        dotnet-version: 9.0.305
+        dotnet-version: 9.0.321
         dotnet-quality: ga
 
      - name: Setup .NET 10.0
-       uses: actions/setup-dotnet@v4
+       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
        with:
         dotnet-version: 10.0.x
-        dotnet-quality: preview
+        dotnet-quality: ga
 
      - name: Setup .NET 11.0
-       uses: actions/setup-dotnet@v4
+       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
        with:
-        dotnet-version: 11.0.100-preview.7.26381.103
+        dotnet-version: 11.0.100
+        dotnet-quality: ga
 
      # Build
 
@@ -104,7 +105,7 @@ jobs:
      - name: Publish Unit Tests
        if: success() || failure()
        continue-on-error: true
-       uses: dorny/test-reporter@v3
+       uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
        with:
          name: Core Tests
          path: '**/*.trx'
@@ -151,7 +152,7 @@ jobs:
      - name: Publish unit tests summary
        if: success() || failure()
        continue-on-error: true
-       uses: marocchino/sticky-pull-request-comment@v3.0.5
+       uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
        with:
          header: Test Results
          path: ./TestResults/ExtractedTests.md
@@ -159,25 +160,25 @@ jobs:
      # Test Coverage
 
      - name: Report Generator
-       uses: danielpalme/ReportGenerator-GitHub-Action@5.5.11
+       uses: danielpalme/ReportGenerator-GitHub-Action@5f3701a41d14548c9b8e575a5c235230e515cbc0 # v5.6.0
        with:
          reports: '**/*.cobertura.xml'
          targetdir: 'CoverageReports'
          title: 'Unit Tests Code Coverage'
          assemblyfilters: '-Microsoft.FluentUI.AspNetCore.Components.Tests.Tools;-McpServer.Tests'
          classfilters: '-Microsoft.FluentUI.AspNetCore.Components.DesignTokens.*'
-         filefilters: '-*RegexGenerator.g.cs'
+         filefilters: '-*.g.cs'
          customSettings: 'minimumCoverageThresholds:lineCoverage=${{ env.MIN_COVERAGE }};riskHotspotsAnalysisThresholds:metricThresholdForCrapScore=30;riskHotspotsAnalysisThresholds:metricThresholdForCyclomaticComplexity=30'
          reporttypes: 'HtmlInline;MarkdownSummaryGithub'
 
      - name: Upload coverage report
-       uses: actions/upload-artifact@v4
+       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
        with:
          name: CoverageReports
          path: CoverageReports
 
      - name: Publish coverage summary
-       uses: marocchino/sticky-pull-request-comment@v3.0.5
+       uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
        continue-on-error: true
        with:
          path: CoverageReports/SummaryGithub.md
@@ -194,8 +195,8 @@ jobs:
        shell: pwsh
        working-directory: ${{ github.workspace }}
        run: |
-         # Use the NetVersion from Directory.Build.props (currently net9.0)
-         ./tests/Integration/bin/Release/net9.0/playwright.ps1 install
+         # Use the ExampleNetVersion from Directory.Build.props (currently net10.0)
+         ./tests/Integration/bin/Release/net10.0/playwright.ps1 install
 
      - name: Run Integration Tests
        if: env.INTEGRATION_TEST != ''
@@ -224,27 +225,28 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup .NET 9.0
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: 9.0.305
+        dotnet-version: 9.0.321
         dotnet-quality: ga
 
     - name: Setup .NET 10.0
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: 10.0.x
-        dotnet-quality: preview
+        dotnet-quality: ga
 
     - name: Setup .NET 11.0
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: 11.0.100-preview.7.26381.103
+        dotnet-version: 11.0.100
+        dotnet-quality: ga
 
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@v3
+      uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
       with:
         languages: ${{ matrix.language }}
 
@@ -257,4 +259,4 @@ jobs:
         done
 
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v3
+      uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4

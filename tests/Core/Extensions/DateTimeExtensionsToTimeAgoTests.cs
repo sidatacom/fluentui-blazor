@@ -2,6 +2,7 @@
 // This file is licensed to you under the MIT License.
 // ------------------------------------------------------------------------
 
+using System.Globalization;
 using Microsoft.FluentUI.AspNetCore.Components.Extensions;
 using Xunit;
 using LanguageResource = Microsoft.FluentUI.AspNetCore.Components.Localization.LanguageResource;
@@ -56,6 +57,29 @@ public class ToTimeAgoTests
     }
 
     [Theory]
+    [InlineData("de-DE")]
+    [InlineData("de-CH")]
+    [InlineData("fr-BE")]
+    public void ToTimeAgo_Customized_UsesCurrentCulture(string cultureName)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            var delay = TimeSpan.FromDays(4321 * 365);
+            var expectedValue = string.Format(CultureInfo.CurrentCulture, "Il y a {0:N0} ans", 4321);
+
+            var result = delay.ToTimeAgo(new FrenchTimeAgoLocalizer());
+
+            Assert.Equal(expectedValue, result);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [Theory]
     [InlineData("000.00:00:02", "Just now")]
     public void ToTimeAgo_Ctor(string delayAsString, string expectedValue)
     {
@@ -70,8 +94,9 @@ public class ToTimeAgoTests
         {
             get
             {
-                // Provide custom translations based on the key
-                return key switch
+                Assert.Single(arguments);
+
+                var localizedString = key switch
                 {
                     LanguageResource.TimeAgo_SecondAgo => "Maintenant",
                     LanguageResource.TimeAgo_SecondsAgo => "Il y a {0} secondes",
@@ -84,11 +109,15 @@ public class ToTimeAgoTests
                     LanguageResource.TimeAgo_MonthAgo => "Il y a un mois",
                     LanguageResource.TimeAgo_MonthsAgo => "Il y a {0} mois",
                     LanguageResource.TimeAgo_YearAgo => "Il y a {0} an",
-                    LanguageResource.TimeAgo_YearsAgo => "Il y a {0} ans",
+                    LanguageResource.TimeAgo_YearsAgo => "Il y a {0:N0} ans",
 
                     // Fallback to the Default/English if no translation is found
-                    _ => IFluentLocalizer.GetDefault(key, arguments),
+                    _ => null,
                 };
+
+                return localizedString is null
+                    ? IFluentLocalizer.GetDefault(key, arguments)
+                    : string.Format(CultureInfo.CurrentCulture, localizedString, arguments);
             }
         }
     }

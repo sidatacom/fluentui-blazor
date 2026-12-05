@@ -153,9 +153,6 @@
   <data name="MessageBox_ButtonCancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
-  <data name="TextInput_RequiredMessage" xml:space="preserve">
-    <value>This field is required</value>
-  </data>
   <data name="ColorPickerInput_InvalidHexMessage" xml:space="preserve">
     <value>Invalid hexadecimal color value</value>
   </data>
@@ -258,6 +255,55 @@
   <data name="DataGrid_SortMenu" xml:space="preserve">
     <value>Sort</value>
   </data>
+  <data name="DataGrid_SortAscending" xml:space="preserve">
+    <value>Sort ascending</value>
+  </data>
+  <data name="DataGrid_SortDescending" xml:space="preserve">
+    <value>Sort descending</value>
+  </data>
+  <data name="DataGrid_SortMenuAddToSort" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="DataGrid_SortMenuClearSort" xml:space="preserve">
+    <value>Clear</value>
+    <comment>Stops sorting by one column, keeping the other sorted columns</comment>
+  </data>
+  <data name="DataGrid_SortMenuResetAllSorts" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Returns to the sort the columns declare through IsDefaultSortColumn</comment>
+  </data>
+  <data name="DataGrid_SortMenuClearAllSorts" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="DataGrid_SortDirectionAscending" xml:space="preserve">
+    <value>ascending</value>
+  </data>
+  <data name="DataGrid_SortDirectionDescending" xml:space="preserve">
+    <value>descending</value>
+  </data>
+  <data name="DataGrid_SortColumnAscending" xml:space="preserve">
+    <value>{0} ascending</value>
+    <comment>{0} is a column title, for example "Name ascending"</comment>
+  </data>
+  <data name="DataGrid_SortColumnDescending" xml:space="preserve">
+    <value>{0} descending</value>
+    <comment>{0} is a column title, for example "Name descending"</comment>
+  </data>
+  <data name="DataGrid_SortLevel" xml:space="preserve">
+    <value>Sorted {0}, sort level {1} of {2}</value>
+    <comment>{0} is a sort direction, {1} the level of this column in a multi-column sort and {2} the number of sorted columns</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncement" xml:space="preserve">
+    <value>Sorted by {0}</value>
+    <comment>{0} lists the sorted columns, for example "Name ascending, then by Age descending"</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncementSeparator" xml:space="preserve">
+    <value>, then by </value>
+    <comment>Joins the sorted columns announced by DataGrid_SortAnnouncement</comment>
+  </data>
+  <data name="DataGrid_SortAnnouncementCleared" xml:space="preserve">
+    <value>Sorting cleared</value>
+  </data>
   <data name="DataGrid_ResizeMenu" xml:space="preserve">
     <value>Resize</value>
   </data>
@@ -300,6 +346,9 @@
   <data name="MessageBar_Dismiss" xml:space="preserve">
     <value>Hide this message</value>
   </data>
+  <data name="Toast_Dismiss" xml:space="preserve">
+    <value>Close</value>
+  </data>
   <data name="DataGrid_SelectColumn_AllChecked" xml:space="preserve">
     <value>All rows are selected</value>
   </data>
@@ -314,9 +363,6 @@
   </data>
   <data name="DataGrid_SelectColumn_RowUnchecked" xml:space="preserve">
     <value>Row not selected</value>
-  </data>
-  <data name="Calendar_RequiredMessage" xml:space="preserve">
-    <value>This field is required</value>
   </data>
   <data name="DatePicker_ButtonTitle" xml:space="preserve">
     <value>Show date picker</value>
@@ -335,6 +381,9 @@
   </data>
   <data name="AppBar_MoreItems" xml:space="preserve">
     <value>View more apps</value>
+  </data>
+  <data name="ProfileMenu_Title" xml:space="preserve">
+    <value>Profile menu</value>
   </data>
   <data name="PresenceStatus_Available" xml:space="preserve">
     <value>available</value>
@@ -378,6 +427,9 @@
   <data name="AutoComplete_MaximumSelectedOptionsMessage" xml:space="preserve">
     <value>The maximum number of {0} selected items has been reached.</value>
   </data>
+  <data name="AutoComplete_RemoveSelectedItem" xml:space="preserve">
+    <value>Remove {0}</value>
+  </data>
   <data name="Wizard_LabelButtonPrevious" xml:space="preserve">
     <value>Previous</value>
   </data>
@@ -398,5 +450,20 @@
   </data>
   <data name="Tabs_MoreItems" xml:space="preserve">
     <value>View {0} more tabs</value>
+  </data>
+  <data name="FluentInputBase_RequiredMessage" xml:space="preserve">
+    <value>This field is required</value>
+  </data>
+  <data name="SortableList_ItemGrabbed" xml:space="preserve">
+    <value>Grabbed, position {0} of {1}</value>
+    <comment>{0} is the position of the item and {1} the number of items in the list</comment>
+  </data>
+  <data name="SortableList_ItemMoved" xml:space="preserve">
+    <value>Moved to position {0} of {1}</value>
+    <comment>{0} is the new position of the item and {1} the number of items in the list</comment>
+  </data>
+  <data name="SortableList_ItemDropped" xml:space="preserve">
+    <value>Dropped, position {0} of {1}</value>
+    <comment>{0} is the position of the item and {1} the number of items in the list</comment>
   </data>
 </root>

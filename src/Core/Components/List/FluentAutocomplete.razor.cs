@@ -2,6 +2,7 @@
 // This file is licensed to you under the MIT License.
 // ------------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -16,7 +17,7 @@ namespace Microsoft.FluentUI.AspNetCore.Components;
 /// <typeparam name="TOption"></typeparam>
 /// <typeparam name="TValue"></typeparam>
 [CascadingTypeParameter(nameof(TValue))]
-public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOption, TValue>
+public partial class FluentAutocomplete<TOption, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue> : FluentListBase<TOption, TValue>
 {
     private static readonly Icon SearchIcon = new CoreIcons.Regular.Size20.Search();
     private static readonly Icon BadgeCloseIcon = new CoreIcons.Regular.Size20.Dismiss();
@@ -49,6 +50,51 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
         // Set default value: if `Multiple` is not already set to `false` using `base(configuration)`, in the Program.cs
         // (not used since the Multiple is overridden with a default value of true directly in this class)
         // configuration?.DefaultValues.SetInitialValues(this, [(nameof(Multiple), true)]);
+
+        ConfigureRequiredValidation(useFieldFocusLost: true);
+    }
+
+    private IReadOnlyDictionary<string, object> TextInputAttributes
+    {
+        get
+        {
+            var attributes = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+            if (Message is not null)
+            {
+                attributes[nameof(Message)] = Message;
+            }
+
+            if (MessageTemplate is not null)
+            {
+                attributes[nameof(MessageTemplate)] = MessageTemplate;
+            }
+
+            if (MessageCondition is not null)
+            {
+                attributes[nameof(MessageCondition)] = MessageCondition;
+            }
+
+            if (MessageIcon is not null)
+            {
+                attributes[nameof(MessageIcon)] = MessageIcon;
+            }
+
+            if (MessageState is { } messageState)
+            {
+                attributes[nameof(MessageState)] = messageState;
+            }
+
+            if (AdditionalAttributes is not null)
+            {
+                foreach (var attribute in AdditionalAttributes)
+                {
+                    attributes[attribute.Key] = attribute.Value;
+                }
+            }
+
+            return attributes;
+        }
     }
 
     /// <summary />
@@ -216,9 +262,34 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// </summary>
     public bool IsReachedMaxItems => MaximumSelectedOptions.HasValue && _internalSelectedItems.Count >= MaximumSelectedOptions.Value;
 
-    private LambdaExpression? ValidationFieldAccessor => Multiple
-        ? SelectedItemsExpression
-        : SelectedItemExpression;
+    /// <inheritdoc />
+    protected override LambdaExpression? ValidationFieldExpression => ValidationFieldAccessor;
+
+    /// <inheritdoc />
+    protected override LambdaExpression? GetRequiredSelectionFieldExpression() => ValidationFieldAccessor;
+
+    private LambdaExpression? ValidationFieldAccessor
+    {
+        get
+        {
+            if (ValidationFieldFor is not null)
+            {
+                return ValidationFieldFor;
+            }
+
+            if (Multiple)
+            {
+                return SelectedItemsExpression as LambdaExpression ?? ValueExpression;
+            }
+
+            if (HasExplicitValueExpression)
+            {
+                return ValueExpression;
+            }
+
+            return SelectedItemExpression;
+        }
+    }
 
     /// <summary />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -273,19 +344,20 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// </summary>
     protected override void NotifyValidationFieldChanged()
     {
-        if (Multiple && SelectedItemsExpression is not null)
+        if (ValidationFieldFor is not null)
         {
             EditContext?.NotifyFieldChanged(
-                Microsoft.AspNetCore.Components.Forms.FieldIdentifier.Create(SelectedItemsExpression));
+                FluentField.CreateFieldIdentifier(ValidationFieldFor));
             return;
         }
 
-        if (!Multiple)
+        if (Multiple)
         {
-            if (SelectedItemExpression is not null)
+            if (SelectedItemsExpression is not null)
             {
                 EditContext?.NotifyFieldChanged(
-                    Microsoft.AspNetCore.Components.Forms.FieldIdentifier.Create(SelectedItemExpression));
+                    Microsoft.AspNetCore.Components.Forms.FieldIdentifier.Create(SelectedItemsExpression));
+                return;
             }
 
             if (ValueExpression is not null)
@@ -297,7 +369,17 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
             return;
         }
 
-        base.NotifyValidationFieldChanged();
+        if (SelectedItemExpression is not null)
+        {
+            EditContext?.NotifyFieldChanged(
+                Microsoft.AspNetCore.Components.Forms.FieldIdentifier.Create(SelectedItemExpression));
+        }
+
+        if (ValueExpression is not null)
+        {
+            EditContext?.NotifyFieldChanged(
+                Microsoft.AspNetCore.Components.Forms.FieldIdentifier.Create(ValueExpression));
+        }
     }
 
     /// <summary />
@@ -323,8 +405,14 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// <summary>
     /// Raised when the FluentListbox.SelectedItems property changes.
     /// </summary>
+    [SuppressMessage("Design", "MA0051:Method is too long", Justification = "The method handles complex logic for updating internal selected items and raising events, which makes it inherently long.")]
     private async Task InternalSelectedItemsChangedHandlerAsync(IEnumerable<TOption> items)
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         var comparer = OptionSelectedComparer ?? OptionComparer;
         var itemsToAdd = items.Where(item => !_internalSelectedItems.Contains(item, comparer)).ToList();
         var itemsToRemove = _internalFilteredItems.Where(item => !items.Contains(item, comparer)).ToList();
@@ -386,6 +474,21 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
         await SetInputFocusAsync();
     }
 
+    private async Task OnTextInputClickAsync()
+    {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
+        if (!Multiple && _internalSelectedItem is not null && SelectedOptionTemplate is null)
+        {
+            await SetInputFocusAsync();
+        }
+
+        await DisplayFilteredOptionsAsync(showWhenInputIsEmpty: true);
+    }
+
     /// <summary>
     /// Detect when the user presses 'Backspace' or 'ArrowDown' keys in the text input.
     /// </summary>
@@ -393,6 +496,11 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// <returns></returns>
     private async Task OnTextInputKeyDownAsync(KeyboardEventArgs args)
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         switch (args.Key)
         {
             // When Backspace is pressed and there is no text in the input, remove the last selected item
@@ -449,6 +557,11 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// <returns></returns>
     internal async Task DisplayFilteredOptionsAsync(bool showWhenInputIsEmpty)
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         // If the input is empty, we don't show any options in the listbox, and we close it if it was open
         if (!showWhenInputIsEmpty && string.IsNullOrEmpty(_textInput))
         {
@@ -501,7 +614,7 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// <returns></returns>
     internal async Task RemoveSelectedItemAsync(TOption? item)
     {
-        if (item is null)
+        if (IsUserInteractionDisabled || item is null)
         {
             return;
         }
@@ -532,6 +645,11 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// </summary>
     private async Task SwitchOptionsPopupAsync()
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         if (_isOpen)
         {
             _isOpen = false;
@@ -548,6 +666,11 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
     /// <returns></returns>
     private async Task ClearSelectionAsync()
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         _isOpen = false;
         _internalSelectedItems.Clear();
         SelectedItem = default;
@@ -568,6 +691,14 @@ public partial class FluentAutocomplete<TOption, TValue> : FluentListBase<TOptio
         }
 
         NotifyValidationFieldChanged();
+    }
+
+    private void ClearInputText()
+    {
+        if (!IsUserInteractionDisabled)
+        {
+            _textInput = string.Empty;
+        }
     }
 
     /// <summary>

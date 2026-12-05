@@ -47,7 +47,17 @@ else
 
             @if (ChildContent is not null)
             {
-                @if (Parameters.HasInputComponent || !IncludeInputSlot)
+                @if (Parameters.FieldStartTemplate is not null || Parameters.FieldEndTemplate is not null)
+                {
+                    <div part="input-adornments"
+                         slot="@FluentSlot.FieldInput"
+                         id="@(!Parameters.HasInputComponent && IncludeInputSlot ? GetId("input") : null)">
+                        @Parameters.FieldStartTemplate
+                        @ChildContent
+                        @Parameters.FieldEndTemplate
+                    </div>
+                }
+                else if (Parameters.HasInputComponent || !IncludeInputSlot)
                 {
                     @ChildContent
                 }
@@ -65,23 +75,23 @@ else
                 <FluentValidationMessage TValue="object"
                                          Field="@_fieldIdentifier" />
             }
+            else {
+                if (!HasValidationMessages && HasMessageOrCondition && Parameters.MessageCondition?.Invoke(InputComponent ?? this) == true)
+                {
+                    <FluentText slot="@FluentSlot.FieldMessage" Size="@TextSize.Size200" Style="@(Parameters.MessageIcon == FluentStatus.ErrorIcon ? "color: var(--error);" : "")">
 
-            @if (HasMessageOrCondition && Parameters.MessageCondition?.Invoke(InputComponent ?? this) == true)
-            {
-                <FluentText slot="@FluentSlot.FieldMessage"
-                            size="@TextSize.Size200">
+                        @CreateIcon(Parameters.MessageIcon)
 
-                    @CreateIcon(Parameters.MessageIcon)
-
-                    @if (Parameters.MessageTemplate is not null)
-                    {
-                        @Parameters.MessageTemplate
-                    }
-                    else
-                    {
-                        @Parameters.Message
-                    }
-                </FluentText>
+                        @if (Parameters.MessageTemplate is not null)
+                        {
+                            @Parameters.MessageTemplate
+                        }
+                        else
+                        {
+                            @Parameters.Message
+                        }
+                    </FluentText>
+                }
             }
 
         </fluent-field>

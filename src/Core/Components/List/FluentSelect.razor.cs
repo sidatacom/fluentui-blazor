@@ -2,6 +2,8 @@
 // This file is licensed to you under the MIT License.
 // ------------------------------------------------------------------------
 
+using System.Diagnostics.CodeAnalysis;
+using System.Linq.Expressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.FluentUI.AspNetCore.Components.Utilities;
 
@@ -11,10 +13,30 @@ namespace Microsoft.FluentUI.AspNetCore.Components;
 /// A FluentSelect allows for selecting one or more options from a list of options.
 /// </summary>
 [CascadingTypeParameter(nameof(TValue))]
-public partial class FluentSelect<TOption, TValue> : FluentListBase<TOption, TValue>, IFluentControlStyle, IFluentComponentElementBase
+public partial class FluentSelect<TOption, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue> : FluentListBase<TOption, TValue>, IFluentControlStyle, IFluentComponentElementBase
 {
     /// <summary />
-    public FluentSelect(LibraryConfiguration configuration) : base(configuration) { }
+    public FluentSelect(LibraryConfiguration configuration) : base(configuration)
+    {
+        ConfigureRequiredValidation();
+    }
+
+    /// <inheritdoc />
+    protected override void NotifyValidationFieldChanged()
+    {
+        if (ValidationFieldFor is not null)
+        {
+            EditContext?.NotifyFieldChanged(FluentField.CreateFieldIdentifier(ValidationFieldFor));
+            return;
+        }
+
+        base.NotifyValidationFieldChanged();
+    }
+
+    /// <inheritdoc />
+    protected override LambdaExpression? ValidationFieldExpression => Multiple
+        ? GetRequiredSelectionFieldExpression()
+        : base.ValidationFieldExpression;
 
     /// <summary />
     protected virtual string DropdownType => "dropdown";
@@ -77,7 +99,7 @@ public partial class FluentSelect<TOption, TValue> : FluentListBase<TOption, TVa
     /// <summary>
     /// Asynchronously clears the current value.
     /// </summary>
-    public async Task ClearAsync()
+    public virtual async Task ClearAsync()
     {
         await JSRuntime.InvokeFluentVoidAsync("Microsoft.FluentUI.Blazor.Components.Select.ClearValue", Id);
 

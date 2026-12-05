@@ -17,6 +17,7 @@ public class EventArgsJsonTests
         new AccordionItemEventArgs { Id = "accordion-1", Expanded = true, HeaderText = "Accordion 1" },
         new DialogToggleEventArgs { Id = "dialog-1", OldState = "closed", NewState = "open", Type = "toggle" },
         new DropdownEventArgs { Id = "dropdown-1", Type = "change", SelectedOptions = "option-1;option-2" },
+        new DropdownEventArgs { Id = "dropdown-2", Type = "change", SelectedOptions = "free-option", FreeformValue = "Custom text" },
         new MenuItemEventArgs { Id = "menu-item-1", Checked = true, Text = "Menu item 1" },
         new OverflowChangedEventArgs
         {
@@ -26,15 +27,11 @@ public class EventArgsJsonTests
                 new OverflowChangedItem
                 {
                     Id = "overflow-item-1",
-                    Overflow = true,
                     Text = "Overflow item 1",
-                    Behavior = OverflowBehavior.Fixed,
                     Index = 1,
                 },
             ],
             OverflowCount = 1,
-            FirstOverflowIndex = 1,
-            OrderedItemIds = ["overflow-item-1"],
         },
         new RadioEventArgs { Id = "radio-1", Value = "value-1" },
         new TabChangeEventArgs { Id = "tabs-1", ActiveId = "tab-1" },

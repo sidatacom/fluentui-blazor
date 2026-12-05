@@ -6,7 +6,7 @@
 
 <CascadingValue Value="GetCurrentContext()" Name="ListContext" TValue="InternalListContext<TValue>" IsFixed="true">
     <CascadingValue Value="(InternalListContext)GetCurrentContext()" Name="ListContextBase" TValue="InternalListContext" IsFixed="true">
-        <FluentField InputComponent="@this" ForId="@Id" Class="@ClassValue" Style="@StyleValue">
+        <FluentField InputComponent="@this" ValueExpression="@ValidationFieldExpression" ForId="@Id" Class="@ClassValue" Style="@StyleValue">
             <div id="@Id"
                  class="fluent-listbox"
                  appearance="@(Appearance.ToAttributeValue(isNull: ListAppearance.Outline, returnEmptyAsNull: true))"
@@ -21,7 +21,9 @@
                  @onlistchange="@OnDropdownChangeHandlerAsync"
                  @onfocusout="@FocusOutHandlerAsync"
                  @attributes="@AdditionalAttributes">
-                <fluent-listbox style="@ListStyle" no-wrap="@OptionNoWrapMaxWidth">
+                <fluent-listbox style="@ListStyle"
+                                no-wrap="@OptionNoWrapMaxWidth"
+                                aria-readonly="@(ReadOnly ? "true" : null)">
                     @if (ChildContent is null && (Items is null || !Items.Any()))
                     {
                         @* The web component requires at least one option *@

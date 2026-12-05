@@ -17,7 +17,7 @@ export namespace Microsoft.FluentUI.Blazor.Utilities.Theme {
   };
 
   type StoredThemeSettings = {
-    color?: string;
+    color?: string | null;
     hue?: number;
     vibrancy?: number;
     exact?: boolean;
@@ -35,7 +35,7 @@ export namespace Microsoft.FluentUI.Blazor.Utilities.Theme {
   /**
    * Represents the settings used to generate a custom brand theme, including the base color, hue torsion, vibrancy, and theme mode.
    */
-  export type ThemeSettings = { color: string; hueTorsion: number; vibrancy: number; mode?: ThemeMode | null; isExact?: boolean };
+  export type ThemeSettings = { color: string | null; hueTorsion: number; vibrancy: number; mode?: ThemeMode | null; isExact?: boolean };
 
   /**
    * Sets the Fluent UI theme to the built-in Web theme, using the current effective mode.
@@ -217,6 +217,30 @@ export namespace Microsoft.FluentUI.Blazor.Utilities.Theme {
 
 
     return window.getComputedStyle(document.documentElement).getPropertyValue('--colorBrandForeground1');
+  }
+
+  export function getThemeSettings(): ThemeSettings | null {
+    const stored = tryGetThemeSettingsFromStorage();
+    const prefs = tryGetThemePreferencesFromStorage(stored);
+    const brand = tryGetBrandSettingsFromStorage(stored);
+
+    const bodyThemeColor = document.body.getAttribute('data-theme-color');
+    const effectiveColor =
+      bodyThemeColor && isValidHexColor(bodyThemeColor)
+        ? normalizeHexColor(bodyThemeColor)
+        : brand?.color ?? stored?.color ?? null;
+
+    return {
+      color: effectiveColor,
+      hueTorsion: brand?.hueTorsion ?? stored?.hue ?? 0,
+      vibrancy: brand?.vibrancy ?? stored?.vibrancy ?? 0,
+      mode: prefs?.mode ?? resolveEffectiveThemeMode() ?? null,
+      isExact: brand?.isExact ?? stored?.exact ?? false,
+    };
+  }
+
+  export function isExactBrandColor(): boolean {
+    return getThemeSettings()?.isExact ?? false;
   }
 
   /**
@@ -550,7 +574,7 @@ export namespace Microsoft.FluentUI.Blazor.Utilities.Theme {
 
   function themeSettingsToStoredPatch(settings: ThemeSettings): Partial<StoredThemeSettings> {
     return {
-      color: normalizeHexColor(settings.color),
+      color: settings.color ? normalizeHexColor(settings.color) : null,
       hue: settings.hueTorsion,
       vibrancy: settings.vibrancy,
       exact: settings.isExact ?? false,

@@ -20,23 +20,7 @@ public partial class FluentTextArea : FluentInputImmediateBase<string?>, IFluent
     /// </summary>
     public FluentTextArea(LibraryConfiguration configuration) : base(configuration)
     {
-        // Default conditions for the message
-        MessageCondition = (field) =>
-        {
-            if (EditContext?.GetValidationMessages(FieldIdentifier).Any() == true)
-            {
-                return false;
-            }
-
-            field.MessageIcon = FluentStatus.ErrorIcon;
-            field.Message = Localizer[Localization.LanguageResource.TextInput_RequiredMessage];
-
-            return FocusLost &&
-                   (Required ?? false)
-                   && !(Disabled ?? false)
-                   && !ReadOnly
-                   && string.IsNullOrEmpty(CurrentValueAsString);
-        };
+        MessageCondition ??= CreateRequiredMessageCondition(() => string.IsNullOrEmpty(CurrentValueAsString));
     }
 
     /// <inheritdoc />
@@ -181,6 +165,8 @@ public partial class FluentTextArea : FluentInputImmediateBase<string?>, IFluent
                 await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.applyShadowStyle", Element, ":host .control", ControlStyle);
             }
         }
+
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     /// <summary>

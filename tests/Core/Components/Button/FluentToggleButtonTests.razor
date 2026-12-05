@@ -80,6 +80,24 @@
         Assert.False(cut.Instance.Pressed);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void FluentToggleButton_Disabled_ClickDoesNotTogglePressedState(bool disabled, bool disabledFocusable)
+    {
+        // Arrange
+        var clicked = false;
+        var cut = Render<FluentToggleButton>(@<FluentToggleButton Disabled="@disabled" DisabledFocusable="@disabledFocusable" OnClick="@(e => { clicked = true; })">fluent-toggle-button</FluentToggleButton>);
+
+        // Act
+        cut.Find("fluent-toggle-button").Click();
+
+        // Assert
+        Assert.False(clicked);
+        Assert.False(cut.Instance.Pressed);
+        Assert.False(cut.Find("fluent-toggle-button").HasAttribute("pressed"));
+    }
+
     [Fact]
     public void FluentToggleButton_OnClickAndTogglePressedState()
     {
@@ -215,5 +233,32 @@
         </FluentToggleButton>);
         // Assert
         cut.Verify();
+    }
+
+    [Fact]
+    public void FluentToggleButton_Throws_When_Loading()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            Render(@<FluentToggleButton Loading="true">toggle</FluentToggleButton>));
+    }
+
+    [Fact]
+    public void FluentToggleButton_Title_WithText_DoesNotReplaceAccessibleName()
+    {
+        // Arrange && Act
+        var cut = Render(@<FluentToggleButton Title="My Title">My button</FluentToggleButton>);
+
+        // Assert: the visible text stays the accessible name
+        Assert.Null(cut.Find("fluent-toggle-button").GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public void FluentToggleButton_Title_IconOnly_IsAccessibleName()
+    {
+        // Arrange && Act
+        var cut = Render(@<FluentToggleButton Title="My Title" IconStart="@Samples.Icons.Info" />);
+
+        // Assert: without visible text, Title is the only name the button has
+        Assert.Equal("My Title", cut.Find("fluent-toggle-button").GetAttribute("aria-label"));
     }
 }

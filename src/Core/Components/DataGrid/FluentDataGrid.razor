@@ -24,6 +24,7 @@
                style="@StyleValue"
                aria-rowcount="@(_internalGridContext.TotalItemCount + 1)"
                striped="@StripedRows"
+               role="grid"
                display-mode="@(DisplayMode == DataGridDisplayMode.Grid ? "grid" : "table")"
                auto-fit="@(AutoFit ? bool.TrueString.ToLowerInvariant() : null)"
                loading="@(_pendingDataLoadCancellationTokenSource is not null ? bool.TrueString.ToLowerInvariant() : null)"
@@ -55,16 +56,20 @@
                 {
                     @if (Virtualize)
                     {
-                        if (_internalGridContext.TotalItemCount == 0 && _virtualizeItemsProvided)
+                        if (_internalGridContext.TotalItemCount == 0
+                            && (_virtualizeItemsProvided || _retainEmptyContentOnVirtualizedRefresh))
                         {
-                            @* The provider has reported zero items, so this render replaces the Virtualize
-                               component with the empty content, disposing the instance captured by the @ref.
-                               Clear the reference so refreshes don't delegate to the dead instance;
-                               RefreshDataCoreAsync re-mounts Virtualize by resetting the flag (#5151). *@
-                            _virtualizeComponent = null;
+                            @* After an empty result, this normally replaces Virtualize and disposes the
+                               instance captured by the @ref. During a refresh, it remains beside the newly
+                               mounted Virtualize until the provider responds, avoiding an empty-state flicker. *@
+                            if (_virtualizeItemsProvided)
+                            {
+                                _virtualizeComponent = null;
+                            }
                             @_renderEmptyContent
                         }
-                        else
+
+                        if (_internalGridContext.TotalItemCount != 0 || !_virtualizeItemsProvided)
                         {
                             @((RenderFragment)RenderVirtualize)
                         }
@@ -80,6 +85,13 @@
                 }
             </tbody>
         </table>
+        @if (SortMode == DataGridSortMode.Multiple)
+        {
+            @* Changing the sort changes neither the focused element nor its accessible name, so the resulting sort
+               order is announced as a status message instead. Rendered up front (and empty) so that screen readers
+               have registered the live region before the first sort change. *@
+            <div sort-status role="status" aria-live="polite">@_sortAnnouncement</div>
+        }
     </Defer>
 </CascadingValue>
 
@@ -217,7 +229,7 @@
                 <span @onclick:stopPropagation="true" row-expander row-expanded="@(!hierarchicalItem.IsCollapsed ? bool.TrueString.ToLowerInvariant() : null)" row-collapsed="@(hierarchicalItem.IsCollapsed ? bool.TrueString.ToLowerInvariant() : null)">
                     @if (hierarchicalItem.HasChildren)
                     {
-                        <FluentButton aria-label="@Localizer[Localization.LanguageResource.DataGrid_ToggleNesting]" Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" row-expand-button OnClick="@(() => ToggleExpandedAsync(item))">
+                        <FluentButton aria-label="@Localizer[Localization.LanguageResource.DataGrid_ToggleNesting]" aria-expanded="@(hierarchicalItem.IsCollapsed ? "false" : "true")" Appearance="ButtonAppearance.Subtle" Size="ButtonSize.Small" row-expand-button OnClick="@(() => ToggleExpandedAsync(item))">
                             <FluentIcon Width="12px" Value="@(new CoreIcons.Regular.Size20.ChevronRight())" Color="Color.Default" />
                         </FluentButton>
                     }
@@ -260,11 +272,6 @@
             var col = _columns[i];
             var headerCapabilities = GetHeaderCapabilities(col);
 
-            if (_sortByColumn == col)
-                col.IsActiveSortColumn = true;
-            else
-                col.IsActiveSortColumn = false;
-
             var columnHeaderAttributes = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             var additionalAttributes = GetColumnHeaderAttributes(col, headerCapabilities);
 
@@ -293,7 +300,15 @@
                 @col.HeaderContent
                 @if (ShouldRenderColumnHeaderUi(col, headerCapabilities))
                 {
-                    <div col-header-ui>
+                    <div col-header-ui col-header-ui-menu="@(IsSortOnlyHeaderUi(col, headerCapabilities) ? bool.TrueString.ToLowerInvariant() : null)">
+                        @if (ShouldRenderColumnSort(col, headerCapabilities))
+                        {
+                            <ColumnSortOptions Column="@col" TGridItem="TGridItem" />
+                        }
+                        @if (ShouldRenderColumnSort(col, headerCapabilities) && (ShouldRenderColumnOptions(col, headerCapabilities) || ShouldRenderColumnResize(col, headerCapabilities) || ShouldRenderColumnReorder(col, headerCapabilities)))
+                        {
+                            <FluentDivider />
+                        }
                         @if (ShouldRenderColumnOptions(col, headerCapabilities))
                         {
                             @col.ColumnOptions

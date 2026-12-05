@@ -1,5 +1,7 @@
 ﻿@using Xunit
+@using System.Globalization
 @using Microsoft.AspNetCore.Components.Web
+@using Microsoft.FluentUI.AspNetCore.Components.Localization
 @inherits FluentUITestContext
 
 @code {
@@ -76,6 +78,74 @@
         var expected = $"{IFluentLocalizer.GetDefault("Paginator_SummaryItems", 2)}";
 
         Assert.Equal(expected, summaryText);
+    }
+
+    [Theory]
+    [InlineData("de-DE", 1, "{0:N2} item")]
+    [InlineData("de-CH", 1, "{0:N2} item")]
+    [InlineData("fr-BE", 1, "{0:N2} item")]
+    [InlineData("de-DE", 4321, "{0:N0} items")]
+    [InlineData("de-CH", 4321, "{0:N0} items")]
+    [InlineData("fr-BE", 4321, "{0:N0} items")]
+    public async Task FluentPaginator_LocalizedSummary_UsesCurrentCulture(string cultureName, int totalItemCount, string expectedFormat)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            var expected = string.Format(CultureInfo.CurrentCulture, expectedFormat, totalItemCount);
+            Services.AddFluentUIComponents(config => config.Localizer = new NumberFormatLocalizer());
+            var state = new PaginationState();
+            await state.SetTotalItemCountAsync(totalItemCount);
+
+            var cut = Render(@<FluentPaginator State="@state" />);
+
+            Assert.Equal(expected, cut.Find(".summary").TextContent.Trim());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("de-CH")]
+    [InlineData("fr-BE")]
+    public async Task FluentPaginator_LocalizedPageStatus_UsesCurrentCulture(string cultureName)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            var expected = string.Format(CultureInfo.CurrentCulture, "Page {0:N0} of {1:N0} {{localized}}", 1000, 4321);
+            Services.AddFluentUIComponents(config => config.Localizer = new NumberFormatLocalizer());
+            var state = new PaginationState();
+            await state.SetItemsPerPageAsync(1);
+            await state.SetTotalItemCountAsync(4321);
+            await state.SetCurrentPageIndexAsync(998);
+            var cut = Render(@<FluentPaginator State="@state" />);
+
+            await cut.FindAll(".paginator-nav fluent-button")[2].ClickAsync(new MouseEventArgs());
+
+            Assert.Equal(expected, cut.Find(".pagination-text").TextContent.Trim());
+            Assert.Equal(expected, cut.Find("[paginator-page-status]").TextContent);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    private sealed class NumberFormatLocalizer : IFluentLocalizer
+    {
+        public string this[string key, params object[] arguments] => key switch
+        {
+            LanguageResource.Paginator_SummaryItem => string.Format(CultureInfo.CurrentCulture, "{0:N2} item", arguments),
+            LanguageResource.Paginator_SummaryItems => string.Format(CultureInfo.CurrentCulture, "{0:N0} items", arguments),
+            LanguageResource.Paginator_Status => string.Format(CultureInfo.CurrentCulture, "Page {0:N0} of {1:N0} {{localized}}", arguments),
+            _ => IFluentLocalizer.GetDefault(key, arguments),
+        };
     }
 
     [Fact]
@@ -204,13 +274,15 @@
         // Assert
         var buttons = cut.FindAll(".paginator-nav fluent-button");
 
-        // First and Previous buttons should be disabled
-        Assert.NotNull(buttons[0].GetAttribute("disabled"));
-        Assert.NotNull(buttons[1].GetAttribute("disabled"));
+        // First and Previous buttons should be disabled, but keep the focus
+        Assert.NotNull(buttons[0].GetAttribute("disabled-focusable"));
+        Assert.NotNull(buttons[1].GetAttribute("disabled-focusable"));
+        Assert.Null(buttons[0].GetAttribute("disabled"));
+        Assert.Null(buttons[1].GetAttribute("disabled"));
 
         // Next and Last buttons should be enabled
-        Assert.Null(buttons[2].GetAttribute("disabled"));
-        Assert.Null(buttons[3].GetAttribute("disabled"));
+        Assert.Null(buttons[2].GetAttribute("disabled-focusable"));
+        Assert.Null(buttons[3].GetAttribute("disabled-focusable"));
     }
 
     [Fact]
@@ -228,12 +300,31 @@
         var buttons = cut.FindAll(".paginator-nav fluent-button");
 
         // First and Previous buttons should be enabled
-        Assert.Null(buttons[0].GetAttribute("disabled"));
-        Assert.Null(buttons[1].GetAttribute("disabled"));
+        Assert.Null(buttons[0].GetAttribute("disabled-focusable"));
+        Assert.Null(buttons[1].GetAttribute("disabled-focusable"));
 
-        // Next and Last buttons should be disabled
-        Assert.NotNull(buttons[2].GetAttribute("disabled"));
-        Assert.NotNull(buttons[3].GetAttribute("disabled"));
+        // Next and Last buttons should be disabled, but keep the focus
+        Assert.NotNull(buttons[2].GetAttribute("disabled-focusable"));
+        Assert.NotNull(buttons[3].GetAttribute("disabled-focusable"));
+        Assert.Null(buttons[2].GetAttribute("disabled"));
+        Assert.Null(buttons[3].GetAttribute("disabled"));
+    }
+
+    [Fact]
+    public async Task FluentPaginator_NextButton_OnLastPage_DoesNotChangePage()
+    {
+        // Arrange
+        var state = new PaginationState();
+        await state.SetTotalItemCountAsync(100);
+        await state.SetCurrentPageIndexAsync(9);
+        var cut = Render(@<FluentPaginator State="@state" />);
+
+        // Act
+        await cut.FindAll(".paginator-nav fluent-button")[2].ClickAsync(new MouseEventArgs());
+
+        // Assert
+        Assert.Equal(9, state.CurrentPageIndex);
+        Assert.Equal(string.Empty, cut.Find("[paginator-page-status]").TextContent);
     }
 
     [Fact]
@@ -299,6 +390,50 @@
         // Assert
         Assert.Equal(4, state.CurrentPageIndex);
         Assert.Equal(4, newPageIndex);
+    }
+
+    [Fact]
+    public async Task FluentPaginator_PageStatus_IsAnnouncedByThePaginatorUsed()
+    {
+        // Arrange
+        var state = new PaginationState();
+        await state.SetTotalItemCountAsync(20);
+        var cut = Render(@<div>
+            <FluentPaginator State="@state" />
+            <FluentPaginator State="@state" />
+        </div>);
+        Assert.All(cut.FindAll("[paginator-page-status]"), status => Assert.Equal(string.Empty, status.TextContent));
+
+        // Act
+        await cut.FindAll(".fluent-paginator")[1].QuerySelectorAll(".paginator-nav fluent-button")[2].ClickAsync(new MouseEventArgs());
+
+        // Assert
+        var statuses = cut.FindAll("[paginator-page-status]");
+        Assert.Equal("status", statuses[1].GetAttribute("role"));
+        Assert.Equal("polite", statuses[1].GetAttribute("aria-live"));
+        Assert.Equal(string.Empty, statuses[0].TextContent);
+        Assert.Equal(IFluentLocalizer.GetDefault("Paginator_Status", 2, 2), statuses[1].TextContent);
+    }
+
+    [Fact]
+    public async Task FluentPaginator_PageStatus_MovesToTheLastPaginatorUsed()
+    {
+        // Arrange
+        var state = new PaginationState();
+        await state.SetTotalItemCountAsync(20);
+        var cut = Render(@<div>
+            <FluentPaginator State="@state" />
+            <FluentPaginator State="@state" />
+        </div>);
+        await cut.FindAll(".fluent-paginator")[1].QuerySelectorAll(".paginator-nav fluent-button")[2].ClickAsync(new MouseEventArgs());
+
+        // Act
+        await cut.FindAll(".fluent-paginator")[0].QuerySelectorAll(".paginator-nav fluent-button")[1].ClickAsync(new MouseEventArgs());
+
+        // Assert
+        var statuses = cut.FindAll("[paginator-page-status]");
+        Assert.Equal(IFluentLocalizer.GetDefault("Paginator_Status", 1, 2), statuses[0].TextContent);
+        Assert.Equal(string.Empty, statuses[1].TextContent);
     }
 
     [Fact]

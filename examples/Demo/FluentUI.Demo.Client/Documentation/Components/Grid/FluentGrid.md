@@ -50,6 +50,41 @@ Breakpoints help you control your layout based on windows size:
 | Extra Large       | xl   | HD and 4k              | < 2560px  |
 | Extra Extra Large | xxl  | 4k+ and ultra-wide     | >= 2560px |
 
+## Reordering grid items
+
+Use the `OrderXs`, `OrderSm`, `OrderMd`, `OrderLg`, `OrderXl`, and `OrderXxl` parameters to control the visual order of grid items at each breakpoint.
+The ordering is mobile-first: an order remains active at larger breakpoints until another order parameter overrides it.
+
+The supported values follow the Bootstrap ordering model:
+
+| Value | Behavior |
+|------|----------|
+| `-1` | Display the item first |
+| `0` to `5` | Display the item in the specified order |
+| `6` | Display the item last |
+
+Resize the browser below and above the `md` breakpoint to see the second and third items change places.
+
+{{ GridReordering }}
+
+When using direct `<div>` children instead of `FluentGridItem`, use the equivalent lowercase attributes,
+such as `order-xs="1"` or `order-lg="3"`.
+
+> [!TIP]
+> If grid items must use the full available width below their first configured breakpoint, set `Xs="12"` on every `FluentGridItem`.
+> You can configure this globally by setting `Xs` to `12` as a
+> [default value for `FluentGridItem`](/default-values), instead of repeating it on every item:
+>
+> ```csharp
+> builder.Services.AddFluentUIComponents(config =>
+> {
+>     config.DefaultValues.For<FluentGridItem>().Set(p => p.Xs, 12);
+> });
+> ```
+
+> **IMPORTANT**: Ordering changes only the visual presentation. It does not change the DOM order used by screen readers
+> and keyboard navigation. Keep the DOM order meaningful and accessible.
+
 ## Hiding elements
 
 For faster, mobile-friendly development, use responsive display classes to show and hide elements according to device.
@@ -135,6 +170,47 @@ You can use the `FluentGrid.OnBreakpointEnter` event to handle media changes in 
     }
 }
 ```
+
+## Breakpoint as a cascading value
+
+If you need to access or respond to the current viewport breakpoint in your C# code, the simplest approach
+is to enable `UseCascadingViewportBreakpoint` and declare a property with
+`[CascadingParameter(Name = FluentBreakpointProvider.CascadingParameterName)]`.
+
+Blazor automatically updates this parameter when resizing the browser changes the active breakpoint.
+This simplifies conditional rendering of Blazor pages and components for mobile (`XS`, `S`), tablet (`M`), and desktop (`L`, `XL`, `XXL`) layouts.
+
+First, enable the global viewport breakpoint during service registration:
+
+```csharp
+builder.Services.AddFluentUIComponents(options =>
+{
+    options.UseCascadingViewportBreakpoint = true;
+});
+```
+
+Keep `<FluentProviders />` in an interactive layout. It automatically includes the breakpoint provider
+when this option is enabled. No additional service registration is required.
+`FluentBreakpointProvider` does not render HTML or add layout spacing.
+
+Breakpoint state follows the configured `ServiceLifetime` (scoped by default).
+For server-side Blazor, use `ServiceLifetime.Scoped` to isolate viewport state per circuit.
+With `ServiceLifetime.Singleton`, all circuits in the application share the same breakpoint state.
+
+Any interactive component can then receive the current breakpoint:
+
+{{ CascadingBreakpoint }}
+
+The value is `null` until the first browser measurement, including during prerendering.
+It subsequently contains a single value: `Xs`, `Sm`, `Md`, `Lg`, `Xl`, or `Xxl`.
+This is the **viewport** breakpoint, not the width of an individual grid or container.
+Components created after initialization receive the latest value immediately.
+
+The option is `false` by default. When disabled, the library does not register the breakpoint cascade
+or add a breakpoint provider, and a standalone breakpoint provider does not subscribe to browser notifications.
+
+Notifications require an interactive render mode;
+static server-rendered components cannot react to browser changes.
 
 ## API FluentGrid
 

@@ -49,6 +49,110 @@
         Assert.Equal(9, optionsCount);
     }
 
+    [Theory]
+    [InlineData(false, "One", false, false, 1)]
+    [InlineData(false, null, false, false, 0)]
+    [InlineData(true, "One", false, false, 0)]
+    [InlineData(false, "One", true, false, 0)]
+    [InlineData(false, "One", false, true, 0)]
+    public void FluentAutocomplete_Click_FocusesOnlyInteractiveSingleSelection(
+        bool multiple, string? selectedItem, bool readOnly, bool disabled, int expectedFocusCalls)
+    {
+        // Arrange
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              TOption="string"
+                                              TValue="string"
+                                              Items="@Digits"
+                                              Multiple="@multiple"
+                                              SelectedItem="@selectedItem"
+                                              ReadOnly="@readOnly"
+                                              Disabled="@disabled" />);
+
+        // Act
+        cut.Find("fluent-text-input").Click();
+
+        // Assert
+        var focusCalls = JSInterop.Invocations
+            .Where(invocation => invocation.Identifier == "Microsoft.FluentUI.Blazor.Components.Autocomplete.setFocus")
+            .ToArray();
+        Assert.Equal(expectedFocusCalls, focusCalls.Length);
+        Assert.All(focusCalls, invocation => Assert.Equal("my-list", invocation.Arguments[0]));
+    }
+
+    [Fact]
+    public void FluentAutocomplete_ClickWithSelectedOptionTemplate_DoesNotRedirectFocus()
+    {
+        // Arrange
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              TOption="string"
+                                              TValue="string"
+                                              Items="@Digits"
+                                              Multiple="false"
+                                              SelectedItem="@Digits[0]">
+            <SelectedOptionTemplate>
+                <span>@context</span>
+            </SelectedOptionTemplate>
+        </FluentAutocomplete>);
+
+        // Act
+        cut.Find("fluent-text-input").Click();
+
+        // Assert
+        Assert.Empty(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Components.Autocomplete.setFocus"]);
+        Assert.NotEmpty(cut.FindAll("fluent-option"));
+    }
+
+    [Fact]
+    public async Task FluentAutocomplete_ClickWithSlowSearch_FocusesBeforeSearchCompletes()
+    {
+        // Arrange
+        var searchCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              TOption="string"
+                                              TValue="string"
+                                              Multiple="false"
+                                              SelectedItem="@Digits[0]"
+                                              OnOptionsSearch="@(async args =>
+                                              {
+                                                  await searchCompletion.Task;
+                                                  args.Items = Digits;
+                                              })" />);
+
+        // Act
+        var clickTask = cut.Find("fluent-text-input").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        try
+        {
+            cut.WaitForAssertion(() =>
+                Assert.Single(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Components.Autocomplete.setFocus"]));
+        }
+        finally
+        {
+            searchCompletion.SetResult();
+            await clickTask;
+        }
+
+        Assert.Single(JSInterop.Invocations["Microsoft.FluentUI.Blazor.Components.Autocomplete.setFocus"]);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_ReadOnly_DoesNotOpenOptions()
+    {
+        // Arrange
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              ReadOnly="true"
+                                              TOption="string"
+                                              TValue="string"
+                                              OnOptionsSearch="@OnOptionsSearch" />);
+
+        // Act
+        cut.Find("fluent-text-input").Click();
+
+        // Assert
+        Assert.Empty(cut.FindAll("fluent-option"));
+    }
+
     [Fact]
     public void FluentAutocomplete_OnOptionsSearch_Filter()
     {
@@ -134,6 +238,31 @@
         Assert.NotNull(lastSelectedItems);
         Assert.Single(lastSelectedItems!);
         Assert.Contains("Five", lastSelectedItems!);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_RemoveSelectedItem_BadgeCloseHasAccessibleName()
+    {
+        // Arrange
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              TOption="string"
+                                              TValue="string"
+                                              Multiple="true"
+                                              OnOptionsSearch="@OnOptionsSearch" />);
+
+        cut.Find("fluent-text-input").Click();
+
+        var options = cut.FindAll("fluent-option");
+        var id1 = options[0].GetAttribute("id");
+
+        cut.Find(".fluent-listbox")
+           .TriggerEvent("onlistchange", new DropdownEventArgs { SelectedOptions = $"{id1}" });
+
+        // Act
+        var closeIcon = cut.Find("span.fluent-badge svg");
+
+        // Assert - The close button announces which item it removes
+        Assert.Equal("Remove Eight", closeIcon.GetAttribute("aria-label"));
     }
 
     [Fact]
@@ -340,6 +469,31 @@
         // Assert - Popover should be closed
         popover = cut.Find("fluent-popover-b");
         Assert.Equal("false", popover.GetAttribute("opened"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FluentAutocomplete_KeyDown_EnterOnSearchIcon_TogglesPopoverOnce(bool initiallyOpen)
+    {
+        // Arrange
+        var cut = Render(@<FluentAutocomplete Id="my-list"
+                                              TOption="string"
+                                              TValue="string"
+                                              Items="@Digits" />);
+
+        if (initiallyOpen)
+        {
+            cut.Find("fluent-text-input").Click();
+        }
+
+        // Act
+        cut.Find("div[slot='end'] svg[focusable='true']")
+           .KeyDown(new KeyboardEventArgs { Key = "Enter" });
+
+        // Assert
+        Assert.Equal(initiallyOpen ? "false" : "true", cut.Find("fluent-popover-b").GetAttribute("opened"));
+        Assert.Empty(cut.FindComponent<FluentAutocomplete<string, string>>().Instance.SelectedItems);
     }
 
     [Fact]
@@ -1312,6 +1466,185 @@
     }
 
     [Fact]
+    public void FluentAutocomplete_Required_FocusOut_ShowsDefaultRequiredMessage()
+    {
+        var cut = Render(@<FluentAutocomplete TOption="string" TValue="string" Label="Countries" Required="true" Items="@Digits" />);
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("This field is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Required_InitialValue_FocusOut_DoesNotShowDefaultRequiredMessage()
+    {
+        string? value = "One";
+        var cut = Render(@<FluentAutocomplete TOption="string" TValue="string" Required="true" Multiple="false" Items="@Digits" @bind-Value="@value" />);
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.DoesNotContain("This field is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Required_FocusOut_ShowsModelRequiredMessage()
+    {
+        var model = new AutocompleteValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                Label="Countries"
+                                Required="true"
+                                Multiple="true"
+                                Items="@Digits"
+                                @bind-SelectedItems="@model.Countries" />
+        </EditForm>);
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("Countries are required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Required_ValueBinding_FocusOut_ShowsModelRequiredMessage()
+    {
+        var model = new AutocompleteValueValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                Label="Country"
+                                Required="true"
+                                Multiple="false"
+                                Items="@Digits"
+                                @bind-Value="@model.Country" />
+        </EditForm>);
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("Country is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Required_CustomValidationField_FocusOut_ShowsModelRequiredMessage()
+    {
+        var model = new AutocompleteValueValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                Label="Country"
+                                Required="true"
+                                Multiple="false"
+                                Items="@Digits"
+                                ValidationFieldFor="@(() => model.Country)" />
+        </EditForm>);
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.Contains("Country is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_CustomValidationField_Selection_ClearsModelValidationMessage()
+    {
+        var model = new AutocompleteValueValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <DataAnnotationsValidator />
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                Multiple="false"
+                                Items="@Digits"
+                                @bind-Value="@model.Country"
+                                ValidationFieldFor="@(() => model.Country)" />
+            <button type="submit">Submit</button>
+        </EditForm>);
+
+        cut.Find("button[type='submit']").Click();
+
+        Assert.Contains("Country is required", cut.Markup);
+
+        cut.Find("fluent-text-input").Click();
+        var option = cut.Find("fluent-option");
+        cut.Find(".fluent-listbox")
+           .TriggerEvent("onlistchange", new DropdownEventArgs { SelectedOptions = option.GetAttribute("id") });
+
+        Assert.NotNull(model.Country);
+        Assert.DoesNotContain("Country is required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Multiple_BoundSelectedItems_UsesCollectionValidationField_ForRenderAndNotification()
+    {
+        var model = new AutocompleteCollectionValidationModel();
+        var cut = Render(@<EditForm Model="@model">
+            <DataAnnotationsValidator />
+            <FluentAutocomplete TOption="string"
+                                TValue="string"
+                                Label="Countries"
+                                Required="true"
+                                Multiple="true"
+                                Items="@Digits"
+                                @bind-Value="@model.Country"
+                                @bind-SelectedItems="@model.Countries" />
+            <button type="submit">Submit</button>
+        </EditForm>);
+
+        cut.Find("button[type='submit']").Click();
+        Assert.Contains("Countries are required", cut.Markup);
+
+        cut.Find("fluent-text-input").Click();
+        var option = cut.Find("fluent-option");
+        cut.Find(".fluent-listbox")
+           .TriggerEvent("onlistchange", new DropdownEventArgs { SelectedOptions = option.GetAttribute("id") });
+
+        Assert.DoesNotContain("Countries are required", cut.Markup);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_Required_SelectItemAndFocusOut_DoesNotShowDefaultRequiredMessage()
+    {
+        var cut = Render(@<FluentAutocomplete TOption="string"
+                                              TValue="string"
+                                              Label="Countries"
+                                              Required="true"
+                                              Multiple="true"
+                                              OnOptionsSearch="@OnOptionsSearch" />);
+
+        var innerTextInput = cut.Find("fluent-text-input");
+        Assert.NotNull(innerTextInput.GetAttribute("required"));
+
+        innerTextInput.Click();
+
+        var option = cut.Find("fluent-option");
+        cut.Find(".fluent-listbox")
+           .TriggerEvent("onlistchange", new DropdownEventArgs { SelectedOptions = option.GetAttribute("id") });
+
+        var textInput = cut.FindComponent<FluentTextInput>();
+        Assert.True(textInput.Instance.Required);
+        Assert.NotNull(cut.Find("fluent-text-input").GetAttribute("required"));
+
+        cut.Find("fluent-text-input").TriggerEvent("onfocusout", new FocusEventArgs());
+
+        Assert.DoesNotContain("This field is required", cut.Markup);
+        Assert.True(cut.FindComponent<FluentTextInput>().Instance.Required);
+    }
+
+    [Fact]
+    public void FluentAutocomplete_CustomMessageCondition_IsPassedToInnerTextInput()
+    {
+        Func<IFluentField, bool> messageCondition = _ => true;
+        var cut = Render(@<FluentAutocomplete TOption="string"
+                                              TValue="string"
+                                              Label="Countries"
+                                              Required="true"
+                                              Items="@Digits"
+                                              data-testid="countries"
+                                              MessageCondition="@messageCondition" />);
+
+        Assert.Same(messageCondition, cut.FindComponent<FluentTextInput>().Instance.MessageCondition);
+        Assert.Equal("countries", cut.Find("fluent-text-input").GetAttribute("data-testid"));
+    }
+
+    [Fact]
     public void FluentAutocomplete_RendersFieldWithTextInput()
     {
         // Arrange && Act
@@ -1411,5 +1744,20 @@
         [Required(ErrorMessage = "Countries are required")]
         [MinLength(1, ErrorMessage = "Countries are required")]
         public IEnumerable<string>? Countries { get; set; }
+    }
+
+    private class AutocompleteValueValidationModel
+    {
+        [Required(ErrorMessage = "Country is required")]
+        public string? Country { get; set; }
+    }
+
+    private class AutocompleteCollectionValidationModel
+    {
+        [Required(ErrorMessage = "Countries are required")]
+        [MinLength(1, ErrorMessage = "Countries are required")]
+        public IEnumerable<string>? Countries { get; set; }
+
+        public string? Country { get; set; }
     }
 }

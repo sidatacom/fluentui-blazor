@@ -17,7 +17,7 @@ namespace Microsoft.FluentUI.AspNetCore.Components;
 /// </summary>
 /// <typeparam name="TValue">The type of the value</typeparam>
 [CascadingTypeParameter(nameof(TValue))]
-public partial class FluentRadioGroup<TValue> : FluentInputBase<TValue>, IFluentComponentElementBase
+public partial class FluentRadioGroup<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TValue> : FluentInputBase<TValue>, IFluentComponentElementBase
 {
     internal ConcurrentDictionary<string, FluentRadio<TValue>> InternalRadios { get; } = new(StringComparer.Ordinal);
 
@@ -27,7 +27,12 @@ public partial class FluentRadioGroup<TValue> : FluentInputBase<TValue>, IFluent
     /// <param name="configuration">The configuration settings used to initialize the radio group. This parameter cannot be null.</param>
     [DynamicDependency(nameof(RadioChangeHandlerAsync))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(RadioEventArgs))]
-    public FluentRadioGroup(LibraryConfiguration configuration) : base(configuration) { }
+    public FluentRadioGroup(LibraryConfiguration configuration) : base(configuration)
+    {
+        MessageCondition ??= CreateRequiredMessageCondition(
+            () => !InternalRadios.Values.Any(radio => EqualityComparer<TValue?>.Default.Equals(radio.Value, Value)),
+            useFieldFocusLost: true);
+    }
 
     /// <inheritdoc />
     protected override string? StyleValue => DefaultStyleBuilder
@@ -97,6 +102,8 @@ public partial class FluentRadioGroup<TValue> : FluentInputBase<TValue>, IFluent
         {
             await JSRuntime.InvokeVoidAsync("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", Element, "value");
         }
+
+        await base.OnAfterRenderAsync(firstRender);
     }
 
     /// <inheritdoc />
@@ -108,6 +115,11 @@ public partial class FluentRadioGroup<TValue> : FluentInputBase<TValue>, IFluent
     /// <summary />
     internal async Task RadioChangeHandlerAsync(RadioEventArgs e)
     {
+        if (IsUserInteractionDisabled)
+        {
+            return;
+        }
+
         if (InternalRadios.TryGetValue(e.Id ?? "", out var checkedItem))
         {
             var newValue = Items is null && checkedItem.Value is null

@@ -68,6 +68,20 @@ export namespace Microsoft.FluentUI.Blazor.FluentUICustomEvents {
     });
   }
 
+  export function PopoverToggle(blazor: Blazor) {
+    registerCustomEventType(blazor, 'popovertoggle', {
+      browserEventName: 'fluentpopovertoggle',
+      createEventArgs: (event: any) => {
+        return {
+          id: event.target.id,
+          type: event.type,
+          oldState: event.detail?.oldState,
+          newState: event.detail?.newState,
+        };
+      }
+    });
+  }
+
   export function MenuItem(blazor: Blazor) {
     registerCustomEventType(blazor, 'menuitemchange', {
       browserEventName: 'change',
@@ -92,6 +106,7 @@ export namespace Microsoft.FluentUI.Blazor.FluentUICustomEvents {
           id: event.target.id,
           type: event.type,
           selectedOptions: event.target.selectedOptions?.map((item: any) => item.id).join(';'),
+          freeformValue: event.target.selectedOptions?.find((item: { freeform?: boolean }) => item.freeform)?.value ?? null,
         };
       }
     });
@@ -114,9 +129,21 @@ export namespace Microsoft.FluentUI.Blazor.FluentUICustomEvents {
     registerCustomEventType(blazor, 'tabchange', {
       browserEventName: 'change',
       createEventArgs: (event: any) => {
+        const activeId = event.detail?.id;
+        const isAttributeSynchronized = activeId === event.target.getAttribute('activeid');
+
+        // Reflect client selections before the next event in the same task, without waiting for FAST's queue.
+        if (!isAttributeSynchronized
+          && typeof activeId === 'string'
+          && event.target instanceof HTMLElement
+          && event.target.localName === 'fluent-tablist') {
+          event.target.setAttribute('activeid', activeId);
+        }
+
         return {
           id: event.target.id,
-          activeid: event.detail?.id,
+          activeid: activeId,
+          isAttributeSynchronized,
         };
       }
     });
@@ -186,8 +213,6 @@ export namespace Microsoft.FluentUI.Blazor.FluentUICustomEvents {
           id: event.target?.id ?? '',
           items: event.detail?.items ?? [],
           overflowCount: event.detail?.overflowCount ?? 0,
-          firstOverflowIndex: event.detail?.firstOverflowIndex ?? -1,
-          orderedItemIds: event.detail?.orderedItemIds ?? [],
         };
       }
     });

@@ -28,23 +28,9 @@ public partial class FluentDatePicker<TValue> : FluentCalendarBase<TValue>
     /// <param name="configuration">The configuration settings to apply to the date picker. Cannot be null.</param>
     public FluentDatePicker(LibraryConfiguration configuration) : base(configuration)
     {
-        // Default conditions for the message
-        MessageCondition = (field) =>
-        {
-            if (EditContext?.GetValidationMessages(FieldIdentifier).Any() == true)
-            {
-                return false;
-            }
-
-            field.MessageIcon = FluentStatus.ErrorIcon;
-            field.Message = Localizer[Localization.LanguageResource.TextInput_RequiredMessage];
-
-            return FocusLost &&
-                   (Required ?? false)
-                   && !(Disabled ?? false)
-                   && !ReadOnly
-                   && CurrentValue.IsNullOrDefault();
-        };
+        MessageCondition ??= CreateRequiredMessageCondition(
+            () => CurrentValue.IsNullOrDefault(),
+            useFieldFocusLost: true);
     }
 
     /// <summary />
@@ -230,9 +216,18 @@ public partial class FluentDatePicker<TValue> : FluentCalendarBase<TValue>
     {
         if (View == CalendarViews.Years && int.TryParse(value, Culture, out var year))
         {
-            result = new DateTime(year, 1, 1).ConvertToTValue<TValue>();
-            validationErrorMessage = null;
-            return true;
+            try
+            {
+                result = Culture.DateTimeFormat.Calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0).ConvertToTValue<TValue>();
+                validationErrorMessage = null;
+                return true;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                result = default!;
+                validationErrorMessage = Localizer[Localization.LanguageResource.Calendar_FieldMustBeADate, DisplayName ?? FieldIdentifier.FieldName];
+                return false;
+            }
         }
 
         return base.TryParseValueFromString(value, out result, out validationErrorMessage);

@@ -6,6 +6,7 @@
 {
     <FluentCombobox @ref="_fluentCombobox"
                     Id="@Id"
+                    ValidationFieldFor="@ValidationFieldExpression"
                     TOption="DateTime?"
                     TValue="DateTime?"
                     Class="@ClassValue"
@@ -25,6 +26,9 @@
                     OptionValueToString="@(i => FormatValueAsString(i))"
                     OptionSelectedComparer="@TimeComparer"
                     OptionDisabled="@DisableHourHandler"
+                    FieldStartTemplate="@FieldStartTemplate"
+                    FieldEndTemplate="@FieldEndTemplate"
+                    LabelInfo="@LabelInfo"
                     Required="@Required"
                     Indicator="@(new CoreIcons.Regular.Size20.Clock().WithColor("var(--colorNeutralForeground3)"))"
                     Items="@Items"
@@ -42,6 +46,7 @@
 else
 {
     <FluentTextInput Id="@Id"
+                     ValidationFieldFor="@ValidationFieldExpression"
                      Class="@ClassValue"
                      Style="@StyleValue"
                      Label="@Label"

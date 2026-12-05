@@ -1,4 +1,5 @@
 import * as FluentUIComponents from '@fluentui/web-components'
+import { Updates } from '@microsoft/fast-element';
 
 /**
  * ListBoxContainer - Enhances FluentUI Listbox with keyboard navigation and multi-select support.
@@ -11,26 +12,45 @@ import * as FluentUIComponents from '@fluentui/web-components'
  * - Keyboard navigation (ArrowUp/Down to navigate, Space/Enter to select)
  * - Multi-select mode support (controlled by 'multiple' attribute on container)
  * - Tab index management for accessibility
- * - Automatic synchronization between DOM changes and Blazor state via MutationObserver
- * - Custom 'listboxchange' event dispatched when selections change (detail.selectedOptions contains semicolon-separated IDs)
+ * - Automatic synchronization of rendered selection state via MutationObserver
+ * - Custom 'listboxchange' event dispatched for user selections (detail.selectedOptions contains semicolon-separated IDs)
  * 
  * Usage: Place a 'multiple' attribute on the container div to enable multi-select mode. 
  * Each fluent-option must have an 'id' attribute for tracking selections.
  */
 export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
-  export function initialize(id: string) {
+  const instances = new WeakMap<FluentUIComponents.Listbox, ListboxExtended>();
+
+  export async function initialize(id: string): Promise<void> {
     const container = document.getElementById(id) as HTMLElement;
     const listbox = container?.querySelector('fluent-listbox') as FluentUIComponents.Listbox;
-    if (listbox) {
-      (listbox as any).__fluentListbox = new ListboxExtended(listbox, container);
+    if (!listbox) {
+      throw new Error(`Unable to initialize listbox '${id}': element not found.`);
     }
+
+    let instance = instances.get(listbox);
+    if (!instance) {
+      instance = new ListboxExtended(listbox, container);
+      instances.set(listbox, instance);
+    }
+
+    await instance.ready;
+    await Updates.next();
+    instance.refresh();
+  }
+
+  export async function ensureReady(id: string): Promise<void> {
+    await initialize(id);
   }
 
   export function refresh(id: string) {
     const container = document.getElementById(id) as HTMLElement;
     const listbox = container?.querySelector('fluent-listbox') as FluentUIComponents.Listbox;
     if (listbox) {
-      const instance = (listbox as any).__fluentListbox as ListboxExtended;
+      const instance = instances.get(listbox);
+      if (!instance) {
+        throw new Error(`Unable to refresh listbox '${id}': listbox is not initialized.`);
+      }
       instance.refresh();
     }
   }
@@ -40,10 +60,10 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
    */
   class ListboxExtended {
 
+    public readonly ready: Promise<void>;
     private isInitialized: boolean = false;
     private container: HTMLElement;
     private listbox: FluentUIComponents.Listbox;
-    private pendingSelectedOptionsChange: boolean = false;
     private lastSelectedOptions: string = '';
 
     /**
@@ -54,15 +74,23 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
       this.container = container;
       this.listbox = element;
       this.listbox.addEventListener("keydown", this.keydownHandler);
+      this.container.addEventListener("click", this.raiseSelectedOptionsChangeEvent);
 
-      // Set initial selected options based on the current state
-      setTimeout(() => {
-        this.refresh(true);
-        this.lastSelectedOptions = this.listbox.selectedOptions.map(option => option.id).join(';');
-        this.setupListboxObserver();
-        this.isInitialized = true;
-      }, 50);
+      this.ready = this.initializeAsync();
 
+    }
+
+    private async initializeAsync(): Promise<void> {
+      await Promise.all([
+        customElements.whenDefined('fluent-listbox'),
+        customElements.whenDefined('fluent-option')
+      ]);
+      await Updates.next();
+      this.refresh(true);
+      await Updates.next();
+      this.lastSelectedOptions = this.listbox.selectedOptions.map(option => option.id).join(';');
+      this.setupListboxObserver();
+      this.isInitialized = true;
     }
 
     /**
@@ -84,15 +112,18 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
 
       // If disabled or readonly, do not set tab index
       if (this.container.hasAttribute('disabled') || this.container.hasAttribute('readonly')) {
+        this.listbox.querySelectorAll('fluent-option[tabindex]').forEach(option => option.removeAttribute('tabindex'));
         return;
       }
 
-      // Set the tabIndex="0" to the first item, if not already yet on another item
-      const existingTabItem = this.listbox.querySelector('fluent-option[tabindex="0"]');
-      if (!existingTabItem) {
-        const firstItem = this.listbox.querySelector('fluent-option') as FluentUIComponents.DropdownOption | null;
-        if (firstItem) {
-          firstItem.tabIndex = 0;
+      // Preserve an eligible tab stop or use the first enabled, visible option so autofocus never targets an unavailable item.
+      const items = this.getItems().filter(option => !option.disabled && !option.hidden && option.getClientRects().length > 0 && getComputedStyle(option).visibility === 'visible');
+      const activeItem = items.find(option => option.tabIndex === 0) ?? items[0];
+
+      for (const option of this.getItems()) {
+        const tabIndex = option === activeItem ? 0 : -1;
+        if (option.tabIndex !== tabIndex) {
+          option.tabIndex = tabIndex;
         }
       }
     }
@@ -139,6 +170,7 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
               activeItem.selected = true;
               this.unselectAllExcept(activeItem);
             }
+            this.raiseSelectedOptionsChangeEvent();
           }
           break;
         }
@@ -180,7 +212,7 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
     */
     private get activeIndex(): number {
       const items = this.getItems();
-      const activeIndex = items.findIndex(i => i.active);
+      const activeIndex = items.findIndex(i => i.hasAttribute('active'));
 
       if (activeIndex >= 0) {
         return activeIndex;
@@ -222,15 +254,20 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
     }
 
     /**
-     * Sets up a single MutationObserver on the listbox to detect changes to child fluent-option elements.
+     * Sets up a single MutationObserver to detect listbox option changes and container state changes.
      */
     private setupListboxObserver = (): void => {
 
       const observer = new MutationObserver((mutations) => {
         let hasSelectedOptionsChanged = false;
         let hasNewRemovedOptions = false;
+        let hasInteractionStateChanged = false;
 
         mutations.forEach(mutation => {
+
+          if (mutation.type === 'attributes' && mutation.target === this.container) {
+            hasInteractionStateChanged = true;
+          }
 
           // Detect attribute changes on child nodes (fluent-option elements)
           if (mutation.type === 'attributes' && mutation.target !== this.listbox) {
@@ -248,6 +285,10 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
           }
         });
 
+        if (hasInteractionStateChanged) {
+          this.refresh(false);
+        }
+
         if (hasNewRemovedOptions) {
           // Defer to allow FluentUI component to update its internal options array
           queueMicrotask(() => {
@@ -257,12 +298,9 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
           });
         }
 
-        if (hasSelectedOptionsChanged && !this.pendingSelectedOptionsChange) {
-          this.pendingSelectedOptionsChange = true;
-          queueMicrotask(() => {
-            this.pendingSelectedOptionsChange = false;
-            this.raiseSelectedOptionsChangeEvent();
-          });
+        if (hasSelectedOptionsChanged) {
+          // Blazor renders update the selection baseline without echoing it back to the server.
+          this.lastSelectedOptions = this.listbox.selectedOptions.map(option => option.id).join(';');
         }
       });
 
@@ -272,10 +310,15 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
         subtree: true,
         childList: true
       });
+
+      observer.observe(this.container, {
+        attributes: true,
+        attributeFilter: ['disabled', 'readonly']
+      });
     }
 
     /**
-     * Raises the onselectedoptionschange event when selected options change.
+     * Raises the listboxchange event when a user changes the selected options.
      */
     private raiseSelectedOptionsChangeEvent = (): void => {
 
@@ -285,7 +328,7 @@ export namespace Microsoft.FluentUI.Blazor.Components.ListBoxContainer {
 
       const currentSelectedOptions = this.listbox.selectedOptions.map(option => option.id).join(';');
 
-      // Skip if the selection hasn't actually changed (e.g. Blazor re-render updating DOM attributes)
+      // Skip if the selection hasn't actually changed.
       if (currentSelectedOptions === this.lastSelectedOptions) {
         return;
       }

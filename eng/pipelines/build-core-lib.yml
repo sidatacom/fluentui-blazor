@@ -6,7 +6,6 @@ trigger:
   branches:
     include:
     - dev
-    - dev-v5
 
   paths:
     include:
@@ -24,7 +23,6 @@ trigger:
 pr:
   branches:
     include:
-    - main
     - dev
 
   paths:
@@ -163,13 +161,13 @@ extends:
           displayName: 'Install .NET 10.0'
           inputs:
             version: 10.0.x
-            includePreviewVersions: true
+            includePreviewVersions: false
 
         - task: UseDotNet@2
           displayName: 'Install .NET 11.0'
           inputs:
-            version: 11.0.100-preview.7.26381.103
-            includePreviewVersions: true
+            version: 11.0.100
+            includePreviewVersions: false
 
         # Set version number (exclude some folders)
         - task: PowerShell@2
