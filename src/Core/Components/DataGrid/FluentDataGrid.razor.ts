@@ -108,7 +108,15 @@ export namespace Microsoft.FluentUI.Blazor.DataGrid {
     };
 
     const bodyClickHandler = (event: MouseEvent) => {
-      tryCloseHeaderUi(event);
+      // A header menu action can render its popup before the opening click reaches the body.
+      const isHeaderMenuClick = event.composedPath().some(entry =>
+        entry instanceof HTMLElement
+        && entry.matches('fluent-menu-item')
+        && entry.closest("th[cell-type='columnheader']")?.closest('table') === gridElement
+      );
+      if (!isHeaderMenuClick) {
+        tryCloseHeaderUi(event);
+      }
     };
 
     const bodyKeyDownHandler = (event: KeyboardEvent) => {
@@ -414,6 +422,30 @@ export namespace Microsoft.FluentUI.Blazor.DataGrid {
     grid?.resizeController?.abort();
     if (grid) {
       grid.resizeController = undefined;
+    }
+  }
+
+  export function ReconcileColumnResizing(gridElement: HTMLElement, resizeColumnOnAllRows: boolean = true) {
+    if (!gridElement) {
+      return;
+    }
+
+    const grid = grids.find(item => item.id === gridElement.id);
+    if (!grid?.resizeController) {
+      EnableColumnResizing(gridElement, resizeColumnOnAllRows);
+      return;
+    }
+
+    const headers = Array.from(
+      gridElement.querySelectorAll("th[cell-type='columnheader'][resizable='true']")
+    ) as HTMLElement[];
+
+    const liveHeadersMatch = headers.length === grid.columns.length
+      && headers.every((header, index) => header === grid.columns[index].header)
+      && headers.every(header => header.querySelector('[actual-resize-handle]') !== null);
+
+    if (!liveHeadersMatch) {
+      EnableColumnResizing(gridElement, resizeColumnOnAllRows);
     }
   }
 

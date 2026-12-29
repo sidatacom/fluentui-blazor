@@ -22,9 +22,33 @@
 
 		// Assert
 		Assert.NotNull(cut);
+		Assert.Contains("<li>", cut.Markup);
 		Assert.Contains("<a ", cut.Markup);
 		Assert.Contains("href=\"https://example.com\"", cut.Markup);
 		Assert.Contains("Test Item", cut.Markup);
+	}
+
+	[Fact]
+	public void FluentNavItem_Preserves_Caller_AriaDescribedBy()
+	{
+		var cut = Render(@<FluentNav>
+			<FluentNavItem Href="https://example.com" aria-describedby="help-description">Test Item</FluentNavItem>
+		</FluentNav>);
+
+		var item = cut.Find(".fluent-navitem");
+		Assert.Equal("help-description", item.GetAttribute("aria-describedby"));
+	}
+
+	[Fact]
+	public void FluentNavItem_Preserves_Caller_AriaDescribedBy_Inside_Section()
+	{
+		var cut = Render(@<FluentNav>
+			<FluentNavSectionHeader Title="My Section" />
+			<FluentNavItem Href="https://example.com" aria-describedby="help-description">Test Item</FluentNavItem>
+		</FluentNav>);
+
+		Assert.Contains("aria-describedby", cut.Markup);
+		Assert.Contains("help-description", cut.Markup);
 	}
 
 	[Fact]
@@ -37,8 +61,21 @@
 
 		// Assert
 		Assert.NotNull(cut);
+		Assert.Contains("<li>", cut.Markup);
 		Assert.Contains("<button", cut.Markup);
 		Assert.Contains("Test Item", cut.Markup);
+	}
+
+	[Fact]
+	public void FluentNavItem_Renders_SubItem_With_Level_Two()
+	{
+		var cut = Render(@<FluentNav>
+			<FluentNavCategory Title="Test Category">
+				<FluentNavItem Href="/sub">Sub Item</FluentNavItem>
+			</FluentNavCategory>
+		</FluentNav>);
+
+		Assert.Contains("<li>", cut.Markup);
 	}
 
 	[Fact]
@@ -559,6 +596,40 @@
 
 		// Assert - Should navigate to the href
 		Assert.EndsWith("/test-page", navMan.Uri);
+	}
+
+	[Fact]
+	public async Task FluentNavItem_OnClickHandlerAsync_ModifiedClick_Does_Not_Close_Or_Navigate_When_Hamburger_Opened()
+	{
+		// Arrange
+		var cut = Render(@<FluentLayout Id="my-layout">
+			<FluentLayoutItem Area="LayoutArea.Header">
+				<FluentLayoutHamburger Id="my-hamburger" />
+				Header
+			</FluentLayoutItem>
+			<FluentLayoutItem Area="LayoutArea.Navigation">
+				<FluentNav>
+					<FluentNavItem Id="nav-item" Href="/test-page">Test Item</FluentNavItem>
+				</FluentNav>
+			</FluentLayoutItem>
+			<FluentLayoutItem Area="LayoutArea.Content">Content</FluentLayoutItem>
+		</FluentLayout>);
+
+		var hamburger = cut.FindComponent<FluentLayoutHamburger>();
+		await hamburger.Instance.FluentLayout_HamburgerClickAsync(isExpanded: true);
+
+		var navItem = cut.Find("#nav-item");
+
+		// Act
+		await navItem.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs
+		{
+			CtrlKey = true
+		});
+
+		// Assert
+		var navMan = Services.GetRequiredService<NavigationManager>();
+		Assert.False(navMan.Uri.EndsWith("/test-page", StringComparison.Ordinal));
+		JSInterop.VerifyNotInvoke("Microsoft.FluentUI.Blazor.Components.Dialog.Hide");
 	}
 
 	[Fact]
