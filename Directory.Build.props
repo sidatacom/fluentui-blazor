@@ -2,7 +2,7 @@
   <PropertyGroup>
 
     <!-- Minimum .NET Framework Version supported by the published libraries (Core, McpServer, Charts, DataGrid adapters) -->
-    <NetVersion>net8.0</NetVersion>
+    <NetVersion>net10.0</NetVersion>
 
     <!-- .NET Framework Version used with the Demo, Samples and Unit Tests projects -->
     <!-- These projects use APIs that require net9.0+, so they cannot target net8.0 -->
@@ -17,12 +17,12 @@
     <ExampleNetVersion>net10.0</ExampleNetVersion>
 
     <!-- .NET Framework Version used with the Assets (Icons and Emojis) projects -->
-    <AssetsNetVersion>net8.0</AssetsNetVersion>
+    <AssetsNetVersion>net10.0</AssetsNetVersion>
 
     <!-- Target .NET versions for multi-targeting -->
     <!-- Used with the published libraries: Core; McpServer; Charts; DataGrid adapters -->
     <!-- Debug: minimum version for faster builds; Release: full multi-targeting -->
-    <TargetNetVersions Condition="'$(Configuration)' == 'Release'">net8.0;net9.0;net10.0;net11.0</TargetNetVersions>
+    <TargetNetVersions Condition="'$(Configuration)' == 'Release'">net10.0</TargetNetVersions>
     <TargetNetVersions Condition="'$(Configuration)' != 'Release'">$(NetVersion)</TargetNetVersions>
 
     <!-- NU5104: A stable release of a package should not have a prerelease dependency -->
