@@ -102,6 +102,12 @@
     <Using Include="Microsoft.FluentUI.AspNetCore.Components.Charts.Extensions" />
   </ItemGroup>
 
+  <Target
+    Name="CompileTypeScriptBeforeStaticWebAssets"
+    BeforeTargets="ResolveProjectStaticWebAssets"
+    DependsOnTargets="SetTscExecutable;RunTscCompile"
+    Condition="'$(TargetFramework)'=='$(NetVersion)' AND '$(TypeScriptCompileBlocked)' != 'true'" />
+
   <!-- Enable deterministic builds for CI environments and Release configuration -->
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'true' Or '$(Configuration)' == 'Release'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
